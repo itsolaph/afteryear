@@ -1,0 +1,343 @@
+{
+  "root": "AuditSheet",
+  "components": {
+    "AuditSheet": {
+      "signature": "AuditSheet(headline: string, summary: string, sku: string, category: string, callouts: CategoryCallout[], milestones: FailureMilestone[], simulator?: TcoSimulator, quotes: EvidenceQuote[], leads: (SpareLead | RivalLead)[])",
+      "description": "Root hardware longevity & TCO workbench rendered by OpenUI Lang 1.0 from multi-silo Monid evidence."
+    },
+    "CategoryCallout": {
+      "signature": "CategoryCallout(title: string, metricValue: string, metricContext: string, sourceIdx: number)",
+      "description": "Actuarial metric callout grounded in a Monid source index (e.g. broken-unit eBay floor, resale median, or verified spare part)."
+    },
+    "FailureMilestone": {
+      "signature": "FailureMilestone(id: string, component: string, window: \"0-6m\" | \"6-12m\" | \"12-24m\" | \"24m+\", severity: \"high\" | \"medium\" | \"low\", mechanism: string, evidenceCount: number, oemRepairUsd: number, diyPartUsd: number, diyDifficulty: \"easy\" | \"moderate\" | \"hard\", diyPartNote: string, sourceIdx: number, sentenceIdx: number)",
+      "description": "A documented post-purchase hardware or software failure milestone placed on the 24-month survival timeline, with index-verified citation and DIY vs OEM repair cost."
+    },
+    "TcoSimulator": {
+      "signature": "TcoSimulator(retailNewUsd: number, refurbUsd: number, defaultHorizonMonths: number, defaultRepairMode: \"oem\" | \"diy\" | \"replace\", defaultExitStrategy: \"keep\" | \"resell_working\" | \"sell_for_parts\")",
+      "description": "Interactive local-state True Cost of Ownership (TCO) and 24-month survival simulator grounded in live eBay sold medians and verified spare-part pricing. Recomputes locally with zero LLM calls."
+    },
+    "EvidenceQuote": {
+      "signature": "EvidenceQuote(sourceIdx: number, sentenceIdx: number, label: string, siloTag: string)",
+      "description": "Verbatim sentence citation pinned by zero-based sourceIdx and sentenceIdx from real Monid responses."
+    },
+    "SpareLead": {
+      "signature": "SpareLead(failureId: string, label: string, searchQuery: string, estimatedCostUsd: number)",
+      "description": "Clickable Monid follow-up probe to fetch live aftermarket spare-part pricing."
+    },
+    "RivalLead": {
+      "signature": "RivalLead(rivalSku: string, rationale: string, estimatedCostUsd: number)",
+      "description": "Clickable Monid follow-up to audit a competing hardware SKU and merge a head-to-head comparison."
+    }
+  },
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "AuditSheet": {
+        "$ref": "#/$defs/AuditSheet"
+      },
+      "CategoryCallout": {
+        "$ref": "#/$defs/CategoryCallout"
+      },
+      "FailureMilestone": {
+        "$ref": "#/$defs/FailureMilestone"
+      },
+      "TcoSimulator": {
+        "$ref": "#/$defs/TcoSimulator"
+      },
+      "EvidenceQuote": {
+        "$ref": "#/$defs/EvidenceQuote"
+      },
+      "SpareLead": {
+        "$ref": "#/$defs/SpareLead"
+      },
+      "RivalLead": {
+        "$ref": "#/$defs/RivalLead"
+      }
+    },
+    "required": [
+      "AuditSheet",
+      "CategoryCallout",
+      "FailureMilestone",
+      "TcoSimulator",
+      "EvidenceQuote",
+      "SpareLead",
+      "RivalLead"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "AuditSheet": {
+        "type": "object",
+        "properties": {
+          "headline": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "callouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/CategoryCallout"
+            }
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/FailureMilestone"
+            }
+          },
+          "simulator": {
+            "$ref": "#/$defs/TcoSimulator"
+          },
+          "quotes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/EvidenceQuote"
+            }
+          },
+          "leads": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SpareLead"
+                },
+                {
+                  "$ref": "#/$defs/RivalLead"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "headline",
+          "summary",
+          "sku",
+          "category",
+          "callouts",
+          "milestones",
+          "quotes",
+          "leads"
+        ],
+        "additionalProperties": false,
+        "description": "Root hardware longevity & TCO workbench rendered by OpenUI Lang 1.0 from multi-silo Monid evidence."
+      },
+      "CategoryCallout": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "metricValue": {
+            "type": "string"
+          },
+          "metricContext": {
+            "type": "string"
+          },
+          "sourceIdx": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "title",
+          "metricValue",
+          "metricContext",
+          "sourceIdx"
+        ],
+        "additionalProperties": false,
+        "description": "Actuarial metric callout grounded in a Monid source index (e.g. broken-unit eBay floor, resale median, or verified spare part)."
+      },
+      "FailureMilestone": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "component": {
+            "type": "string"
+          },
+          "window": {
+            "type": "string",
+            "enum": [
+              "0-6m",
+              "6-12m",
+              "12-24m",
+              "24m+"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "mechanism": {
+            "type": "string"
+          },
+          "evidenceCount": {
+            "type": "number"
+          },
+          "oemRepairUsd": {
+            "type": "number"
+          },
+          "diyPartUsd": {
+            "type": "number"
+          },
+          "diyDifficulty": {
+            "type": "string",
+            "enum": [
+              "easy",
+              "moderate",
+              "hard"
+            ]
+          },
+          "diyPartNote": {
+            "type": "string"
+          },
+          "sourceIdx": {
+            "type": "number"
+          },
+          "sentenceIdx": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "component",
+          "window",
+          "severity",
+          "mechanism",
+          "evidenceCount",
+          "oemRepairUsd",
+          "diyPartUsd",
+          "diyDifficulty",
+          "diyPartNote",
+          "sourceIdx",
+          "sentenceIdx"
+        ],
+        "additionalProperties": false,
+        "description": "A documented post-purchase hardware or software failure milestone placed on the 24-month survival timeline, with index-verified citation and DIY vs OEM repair cost."
+      },
+      "TcoSimulator": {
+        "type": "object",
+        "properties": {
+          "retailNewUsd": {
+            "type": "number"
+          },
+          "refurbUsd": {
+            "type": "number"
+          },
+          "defaultHorizonMonths": {
+            "type": "number"
+          },
+          "defaultRepairMode": {
+            "type": "string",
+            "enum": [
+              "oem",
+              "diy",
+              "replace"
+            ]
+          },
+          "defaultExitStrategy": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "resell_working",
+              "sell_for_parts"
+            ]
+          }
+        },
+        "required": [
+          "retailNewUsd",
+          "refurbUsd",
+          "defaultHorizonMonths",
+          "defaultRepairMode",
+          "defaultExitStrategy"
+        ],
+        "additionalProperties": false,
+        "description": "Interactive local-state True Cost of Ownership (TCO) and 24-month survival simulator grounded in live eBay sold medians and verified spare-part pricing. Recomputes locally with zero LLM calls."
+      },
+      "EvidenceQuote": {
+        "type": "object",
+        "properties": {
+          "sourceIdx": {
+            "type": "number"
+          },
+          "sentenceIdx": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "siloTag": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceIdx",
+          "sentenceIdx",
+          "label",
+          "siloTag"
+        ],
+        "additionalProperties": false,
+        "description": "Verbatim sentence citation pinned by zero-based sourceIdx and sentenceIdx from real Monid responses."
+      },
+      "SpareLead": {
+        "type": "object",
+        "properties": {
+          "failureId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "searchQuery": {
+            "type": "string"
+          },
+          "estimatedCostUsd": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "failureId",
+          "label",
+          "searchQuery",
+          "estimatedCostUsd"
+        ],
+        "additionalProperties": false,
+        "description": "Clickable Monid follow-up probe to fetch live aftermarket spare-part pricing."
+      },
+      "RivalLead": {
+        "type": "object",
+        "properties": {
+          "rivalSku": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "estimatedCostUsd": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rivalSku",
+          "rationale",
+          "estimatedCostUsd"
+        ],
+        "additionalProperties": false,
+        "description": "Clickable Monid follow-up to audit a competing hardware SKU and merge a head-to-head comparison."
+      }
+    }
+  }
+}
