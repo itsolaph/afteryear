@@ -160,7 +160,7 @@ export default function HomePage() {
         }
         const nextBundle = data as AuditBundle;
         setSkuInput(nextBundle.sku);
-        if (nextBundle.walletBalanceMicroUsd !== undefined) {
+        if (nextBundle.mode === "live" && nextBundle.walletBalanceMicroUsd !== undefined) {
           setStatusInfo((prev) => ({
             ...prev,
             walletBalanceMicroUsd: nextBundle.walletBalanceMicroUsd ?? prev.walletBalanceMicroUsd,
@@ -232,7 +232,7 @@ export default function HomePage() {
         }
         const rival = data as AuditBundle;
         setRivalBundle(rival);
-        if (rival.walletBalanceMicroUsd !== undefined) {
+        if (rival.mode === "live" && rival.walletBalanceMicroUsd !== undefined) {
           setStatusInfo((prev) => ({
             ...prev,
             walletBalanceMicroUsd: rival.walletBalanceMicroUsd ?? prev.walletBalanceMicroUsd,
@@ -469,7 +469,7 @@ export default function HomePage() {
               <div>
                 <h2 className="ay-section-h">Saved watchlist (re-check before checkout)</h2>
                 <p className="ay-section-sub">
-                  Stored locally in your browser — reopen anytime to re-pull eBay resale & firmware
+                  Stored locally in your browser. Reopen anytime to re-pull eBay resale and firmware
                   drift.
                 </p>
               </div>
@@ -497,7 +497,7 @@ export default function HomePage() {
 
       <footer className="ay-footer">
         <div>
-          Afteryear — Hardware longevity workbench built with{" "}
+          Afteryear: hardware longevity workbench built with{" "}
           <a href="https://www.openui.com" target="_blank" rel="noreferrer">
             OpenUI Lang 1.0
           </a>{" "}
@@ -576,7 +576,7 @@ export default function HomePage() {
           {bundle.discoveryPlan.map((plan) => (
             <div key={plan.silo} className="ay-route-block">
               <strong>
-                {plan.label} — query “{plan.query}”
+                {plan.label}: query “{plan.query}”
               </strong>
               {plan.candidates.map((cand, idx) => (
                 <div
@@ -591,7 +591,7 @@ export default function HomePage() {
                     <span>{formatMicroUsd(cand.estimatedMicroUsd)}</span>
                     {cand.uptimePct !== undefined && <span>{cand.uptimePct}% uptime</span>}
                     {cand.selected ? (
-                      <span className="ay-route-selected">SELECTED</span>
+                      <span className="ay-route-selected">Selected</span>
                     ) : cand.skipReason ? (
                       <span>{cand.skipReason}</span>
                     ) : null}

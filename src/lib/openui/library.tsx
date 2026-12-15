@@ -85,12 +85,12 @@ const CategoryCallout = defineComponent({
     const ctx = useContext(WorkbenchContext);
     const src = ctx?.bundle.sources[props.sourceIdx];
     return (
-      <div className="ay-callout">
-        <div className="ay-callout-label">{props.title}</div>
-        <div className="ay-callout-value ay-mono">{props.metricValue}</div>
-        <p className="ay-callout-context">{props.metricContext}</p>
+      <div className="ay-metric-card">
+        <div className="ay-metric-card-label">{props.title}</div>
+        <div className="ay-metric-card-value ay-mono">{props.metricValue}</div>
+        <p className="ay-metric-card-context">{props.metricContext}</p>
         {src && (
-          <div className="ay-callout-src ay-mono">
+          <div className="ay-metric-card-src ay-mono">
             <span>{src.provider}</span>
             <span>{src.runId.slice(0, 10)}</span>
           </div>
@@ -318,7 +318,7 @@ const TcoSimulator = defineComponent({
           <div>
             <h2 className="ay-section-h">True ownership simulator</h2>
             <p className="ay-section-sub">
-              Drag any parameter below — all math recalculates deterministically in integer cents.
+              Drag any parameter below. All math recalculates deterministically in integer cents.
             </p>
           </div>
           <div className="ay-zero-llm ay-mono" data-recalc-count={tcoState.recalcCount}>
@@ -453,7 +453,7 @@ const TcoSimulator = defineComponent({
           <div className="ay-sim-readout">
             <div className="ay-readout-hero">
               <div>
-                <div className="ay-readout-kicker">True net cost per month</div>
+                <div className="ay-readout-label">True net cost per month</div>
                 <div className="ay-readout-big ay-mono" data-testid="true-monthly">
                   {formatCents(primaryTco.trueMonthlyCents, true)}
                   <span className="ay-readout-unit">/mo</span>
@@ -535,8 +535,8 @@ const TcoSimulator = defineComponent({
             </div>
             <p className="ay-rival-note">
               Both units share your live sliders above ({tcoState.horizonMonths}m,{" "}
-              {tcoState.repairMode.toUpperCase()}, {tcoState.exitStrategy.replace("_", " ")}) — zero
-              extra LLM calls.
+              {tcoState.repairMode.toUpperCase()}, {tcoState.exitStrategy.replace("_", " ")}), with
+              zero extra LLM calls.
             </p>
             <div className="ay-table-wrap">
               <table className="ay-compare-table">
@@ -768,17 +768,17 @@ const AuditSheet = defineComponent({
       <div className="ay-sheet">
         <header className="ay-sheet-head">
           <div className="ay-sheet-title-col">
+            <h1 className="ay-headline">{props.headline}</h1>
+            <p className="ay-summary">{props.summary}</p>
             <div className="ay-badge-row">
               <span className={`ay-mode-badge is-${bundle.mode}`}>
                 {bundle.mode === "live" ? "Live Monid run" : "Recorded Monid replay"}
               </span>
               <span className="ay-cat-badge">{props.category}</span>
               <span className="ay-conf-badge ay-mono">
-                Sample confidence: {bundle.economics.sampleConfidence}
+                Confidence: {bundle.economics.sampleConfidence}
               </span>
             </div>
-            <h1 className="ay-headline">{props.headline}</h1>
-            <p className="ay-summary">{props.summary}</p>
           </div>
 
           <div className="ay-sheet-actions">
@@ -816,7 +816,7 @@ const AuditSheet = defineComponent({
           </div>
         )}
 
-        <section className="ay-callout-grid" aria-label="Actuarial market metrics">
+        <section className="ay-metric-grid" aria-label="Actuarial market metrics">
           {renderNode(props.callouts)}
         </section>
 
@@ -845,7 +845,7 @@ const AuditSheet = defineComponent({
               <h2 className="ay-section-h">Targeted Monid follow-ups</h2>
               <p className="ay-section-sub">
                 Spend a fraction of a cent only on the specific rival or spare part you want to
-                verify — merges directly onto this screen.
+                verify. Results merge directly onto this screen.
               </p>
             </div>
             <span className="ay-mono ay-cap-pill">

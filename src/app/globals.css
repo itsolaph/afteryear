@@ -1,50 +1,52 @@
-/* hallmark: v2.0.0 | theme: custom (vercel-geist-instrument) | genre: modern-minimal | signature: 24-month failure timeline + shared-slider TCO workbench */
-/* critique: crisp light workbench anchored on Vercel Geist precision, shadow-as-border surfaces, functional severity accents only, native dialogs, and zero-LLM local TCO reactivity */
+/* Hallmark · shape: app screen · theme: custom (vercel-geist-instrument) · genre: modern-minimal · posture: restrained · nav: sticky workbench bar · footer: slim utility bar · signature: 24-month hardware survival timeline and shared-slider TCO workbench */
 
 :root {
   --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --bg-page: #fafafa;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f4f4f5;
-  --bg-dark: #171717;
-  --bg-dark-hover: #2c2c2c;
+  --bg-page: #f8f8f9;
+  --bg-surface: #fcfcfd;
+  --bg-subtle: #f1f2f4;
+  --bg-dark: #16171a;
+  --bg-dark-hover: #292b30;
+  --bg-disabled: #e6e7eb;
 
-  --ink-primary: #171717;
-  --ink-secondary: #4d4d4d;
-  --ink-muted: #666666;
-  --ink-on-dark: #ffffff;
+  --ink-primary: #141518;
+  --ink-secondary: #484b52;
+  --ink-muted: #5f636d;
+  --ink-disabled: #535761;
+  --ink-on-dark: #f8f8fa;
 
-  --border-subtle: rgba(0, 0, 0, 0.08);
-  --border-strong: rgba(0, 0, 0, 0.16);
-  --shadow-ring: 0 0 0 1px rgba(0, 0, 0, 0.08);
-  --shadow-card: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.03);
-  --shadow-card-hover: 0 0 0 1px rgba(0, 0, 0, 0.14), 0 4px 12px rgba(0, 0, 0, 0.06);
-  --shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.08);
-  --backdrop-modal: rgba(23, 23, 23, 0.42);
+  --border-subtle: rgba(20, 21, 24, 0.08);
+  --border-strong: rgba(20, 21, 24, 0.16);
+  --shadow-ring: 0 0 0 1px rgba(20, 21, 24, 0.08);
+  --shadow-card: 0 0 0 1px rgba(20, 21, 24, 0.08), 0 2px 4px rgba(20, 21, 24, 0.03);
+  --shadow-card-hover: 0 0 0 1px rgba(20, 21, 24, 0.16), 0 4px 12px rgba(20, 21, 24, 0.06);
+  --shadow-dialog: 0 24px 64px rgba(20, 21, 24, 0.18), 0 0 0 1px rgba(20, 21, 24, 0.08);
+  --backdrop-modal: rgba(20, 21, 24, 0.44);
 
-  --accent-blue: #0070f3;
-  --accent-blue-bg: #ebf5ff;
-  --accent-blue-ink: #0058c2;
+  --accent-blue: #0066dc;
+  --accent-blue-bg: #edf5ff;
+  --accent-blue-ink: #004ea8;
 
-  --sev-high: #d93025;
+  --sev-high: #b91c1c;
   --sev-high-bg: #fef2f2;
-  --sev-high-ring: rgba(217, 48, 37, 0.22);
+  --sev-high-ring: rgba(185, 28, 28, 0.24);
 
-  --sev-med: #b45309;
-  --sev-med-bg: #fffbeb;
-  --sev-med-ring: rgba(180, 83, 9, 0.22);
+  --sev-med: #9a3412;
+  --sev-med-bg: #fff7ed;
+  --sev-med-ring: rgba(154, 52, 18, 0.24);
 
-  --sev-low: #4d4d4d;
-  --sev-low-bg: #f4f4f5;
+  --sev-low: #484b52;
+  --sev-low-bg: #f1f2f4;
 
-  --good-ink: #047857;
+  --good-ink: #046c4e;
   --good-bg: #ecfdf5;
-  --good-ring: rgba(4, 120, 87, 0.22);
+  --good-ring: rgba(4, 108, 78, 0.24);
 
-  --focus-color: #0070f3;
+  --focus-color: #0066dc;
 
+  --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -96,7 +98,8 @@ a {
 }
 
 a:hover {
-  text-decoration: underline;
+  color: var(--accent-blue);
+  box-shadow: inset 0 -1px 0 currentColor;
 }
 
 button:focus-visible,
@@ -108,7 +111,7 @@ dialog:focus-visible {
   outline-offset: 2px;
 }
 
-/* Top sticky workbench header */
+/* Sticky workbench header */
 .ay-topbar {
   position: sticky;
   top: 0;
@@ -131,7 +134,7 @@ dialog:focus-visible {
 .ay-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-weight: 600;
   font-size: 16px;
   letter-spacing: -0.02em;
@@ -155,13 +158,13 @@ dialog:focus-visible {
 .ay-top-controls {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .ay-mode-switch {
   display: inline-flex;
-  padding: 2px;
+  padding: 4px;
   border-radius: var(--radius-sm);
   background-color: var(--bg-subtle);
   box-shadow: var(--shadow-ring);
@@ -170,13 +173,17 @@ dialog:focus-visible {
 .ay-mode-opt {
   border: 0;
   background: transparent;
-  padding: 5px 10px;
-  border-radius: 4px;
+  padding: 4px 12px;
+  border-radius: var(--radius-xs);
   font-size: 13px;
   font-weight: 500;
   color: var(--ink-secondary);
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
+}
+
+.ay-mode-opt:active {
+  background-color: var(--bg-disabled);
 }
 
 .ay-mode-opt.is-active {
@@ -195,8 +202,8 @@ dialog:focus-visible {
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
+  gap: 8px;
+  padding: 8px 12px;
   border-radius: var(--radius-sm);
   background-color: var(--bg-subtle);
   box-shadow: var(--shadow-ring);
@@ -210,12 +217,16 @@ dialog:focus-visible {
   color: var(--ink-primary);
 }
 
+.ay-wallet-pill:active {
+  background-color: var(--bg-disabled);
+}
+
 .ay-cap-select {
   border: 0;
   background-color: var(--bg-surface);
   box-shadow: var(--shadow-ring);
   border-radius: var(--radius-sm);
-  padding: 5px 8px;
+  padding: 8px;
   font-size: 12px;
   color: var(--ink-primary);
   cursor: pointer;
@@ -231,12 +242,12 @@ dialog:focus-visible {
   gap: 20px;
 }
 
-/* Search & preset command bar */
+/* Search and preset command bar */
 .ay-command-bar {
   background-color: var(--bg-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
-  padding: 16px 18px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -244,7 +255,7 @@ dialog:focus-visible {
 
 .ay-search-form {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: stretch;
 }
 
@@ -253,7 +264,7 @@ dialog:focus-visible {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   background-color: var(--bg-page);
   box-shadow: var(--shadow-ring);
   border-radius: var(--radius-sm);
@@ -269,7 +280,7 @@ dialog:focus-visible {
   width: 100%;
   border: 0;
   background: transparent;
-  padding: 10px 0;
+  padding: 12px 0;
   font-size: 15px;
   color: var(--ink-primary);
 }
@@ -283,7 +294,7 @@ dialog:focus-visible {
   background-color: var(--bg-dark);
   color: var(--ink-on-dark);
   border-radius: var(--radius-sm);
-  padding: 10px 18px;
+  padding: 12px 20px;
   font-size: 14px;
   font-weight: 500;
   display: inline-flex;
@@ -298,10 +309,15 @@ dialog:focus-visible {
   background-color: var(--bg-dark-hover);
 }
 
+.ay-primary-btn:active:not(:disabled) {
+  background-color: var(--ink-primary);
+  transform: translateY(1px);
+}
+
 .ay-primary-btn:disabled {
   cursor: progress;
-  opacity: 1;
-  background-color: var(--bg-dark-hover);
+  background-color: var(--bg-disabled);
+  color: var(--ink-disabled);
 }
 
 .ay-preset-row {
@@ -322,7 +338,7 @@ dialog:focus-visible {
   background-color: var(--bg-page);
   box-shadow: var(--shadow-ring);
   border-radius: var(--radius-pill);
-  padding: 5px 12px;
+  padding: 4px 12px;
   font-size: 13px;
   font-weight: 500;
   color: var(--ink-secondary);
@@ -335,6 +351,10 @@ dialog:focus-visible {
   background-color: var(--bg-subtle);
 }
 
+.ay-preset-btn:active {
+  background-color: var(--bg-disabled);
+}
+
 .ay-preset-btn.is-selected {
   background-color: var(--bg-dark);
   color: var(--ink-on-dark);
@@ -345,7 +365,7 @@ dialog:focus-visible {
   color: var(--sev-high);
   box-shadow: 0 0 0 1px var(--sev-high-ring);
   border-radius: var(--radius-md);
-  padding: 12px 14px;
+  padding: 12px 16px;
   font-size: 14px;
   display: flex;
   align-items: center;
@@ -364,7 +384,7 @@ dialog:focus-visible {
   background-color: var(--bg-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
-  padding: 22px 24px;
+  padding: 24px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -377,12 +397,30 @@ dialog:focus-visible {
   min-width: 0;
 }
 
+.ay-headline {
+  margin: 0 0 8px;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 600;
+  line-height: 1.16;
+  letter-spacing: -0.03em;
+  color: var(--ink-primary);
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  min-width: 0;
+}
+
+.ay-summary {
+  margin: 0 0 12px;
+  font-size: 15px;
+  color: var(--ink-secondary);
+  max-width: 68ch;
+}
+
 .ay-badge-row {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 10px;
 }
 
 .ay-mode-badge,
@@ -390,8 +428,8 @@ dialog:focus-visible {
 .ay-conf-badge {
   display: inline-flex;
   align-items: center;
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 500;
 }
@@ -418,24 +456,6 @@ dialog:focus-visible {
   box-shadow: var(--shadow-ring);
 }
 
-.ay-headline {
-  margin: 0 0 8px;
-  font-size: clamp(24px, 3vw, 32px);
-  font-weight: 600;
-  line-height: 1.16;
-  letter-spacing: -0.03em;
-  color: var(--ink-primary);
-  overflow-wrap: break-word;
-  min-width: 0;
-}
-
-.ay-summary {
-  margin: 0;
-  font-size: 15px;
-  color: var(--ink-secondary);
-  max-width: 68ch;
-}
-
 .ay-sheet-actions {
   display: flex;
   align-items: center;
@@ -454,7 +474,7 @@ dialog:focus-visible {
   color: var(--ink-primary);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 120ms ease, box-shadow 120ms ease;
@@ -462,6 +482,10 @@ dialog:focus-visible {
 
 .ay-tool-btn:hover {
   background-color: var(--bg-subtle);
+}
+
+.ay-tool-btn:active {
+  background-color: var(--bg-disabled);
 }
 
 .ay-tool-btn.is-watched {
@@ -474,38 +498,38 @@ dialog:focus-visible {
   background-color: var(--accent-blue-bg);
   color: var(--accent-blue-ink);
   border-radius: var(--radius-md);
-  padding: 10px 16px;
+  padding: 12px 16px;
   font-size: 13px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
-/* Actuarial callouts strip */
-.ay-callout-grid {
+/* Actuarial market metrics strip */
+.ay-metric-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
-.ay-callout {
+.ay-metric-card {
   background-color: var(--bg-surface);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
-  padding: 16px 18px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
-.ay-callout-label {
+.ay-metric-card-label {
   font-size: 13px;
   font-weight: 500;
   color: var(--ink-secondary);
 }
 
-.ay-callout-value {
+.ay-metric-card-value {
   font-size: clamp(24px, 2.6vw, 30px);
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -513,13 +537,13 @@ dialog:focus-visible {
   line-height: 1.1;
 }
 
-.ay-callout-context {
+.ay-metric-card-context {
   margin: 0;
   font-size: 13px;
   color: var(--ink-muted);
 }
 
-.ay-callout-src {
+.ay-metric-card-src {
   margin-top: auto;
   padding-top: 8px;
   border-top: 1px solid var(--border-subtle);
@@ -535,10 +559,10 @@ dialog:focus-visible {
   background-color: var(--bg-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
-  padding: 22px 24px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 .ay-panel-head,
@@ -546,7 +570,7 @@ dialog:focus-visible {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   flex-wrap: wrap;
 }
 
@@ -555,6 +579,7 @@ dialog:focus-visible {
   font-size: 19px;
   font-weight: 600;
   letter-spacing: -0.02em;
+  text-wrap: balance;
   color: var(--ink-primary);
 }
 
@@ -566,7 +591,7 @@ dialog:focus-visible {
 
 .ay-window-legend {
   display: flex;
-  gap: 14px;
+  gap: 16px;
   font-size: 12px;
   color: var(--ink-muted);
 }
@@ -575,17 +600,17 @@ dialog:focus-visible {
 .ay-milestone-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .ay-milestone {
   border-radius: var(--radius-md);
   background-color: var(--bg-page);
-  box-shadow: var(--shadow-ring);
-  padding: 16px 18px;
+  border: 1px solid var(--border-subtle);
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .ay-milestone-head {
@@ -599,7 +624,7 @@ dialog:focus-visible {
 .ay-milestone-title-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
@@ -611,8 +636,8 @@ dialog:focus-visible {
 }
 
 .ay-pill {
-  padding: 2px 9px;
-  border-radius: var(--radius-pill);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 500;
 }
@@ -637,7 +662,7 @@ dialog:focus-visible {
 .ay-milestone-costs {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   font-size: 13px;
 }
 
@@ -657,14 +682,14 @@ dialog:focus-visible {
 .ay-track-bar {
   position: relative;
   height: 6px;
-  border-radius: var(--radius-pill);
+  border-radius: 3px;
   background-color: var(--bg-subtle);
   overflow: visible;
 }
 
 .ay-track-fill {
   height: 100%;
-  border-radius: var(--radius-pill);
+  border-radius: 3px;
   background-color: var(--border-strong);
 }
 
@@ -681,9 +706,9 @@ dialog:focus-visible {
   top: 50%;
   width: 10px;
   height: 10px;
-  border-radius: var(--radius-pill);
+  border-radius: 2px;
   background-color: var(--bg-dark);
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) rotate(45deg);
 }
 
 .ay-sev-high .ay-track-marker {
@@ -703,15 +728,15 @@ dialog:focus-visible {
 .ay-milestone-meta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   font-size: 12px;
   color: var(--ink-muted);
 }
 
 .ay-meta-chip {
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  border-radius: var(--radius-xs);
   background-color: var(--bg-surface);
   box-shadow: var(--shadow-ring);
 }
@@ -725,7 +750,7 @@ dialog:focus-visible {
 .ay-link-btn {
   border: 0;
   background: transparent;
-  padding: 2px 4px;
+  padding: 4px;
   font-size: 13px;
   font-weight: 500;
   color: var(--accent-blue-ink);
@@ -733,7 +758,12 @@ dialog:focus-visible {
 }
 
 .ay-link-btn:hover {
-  text-decoration: underline;
+  color: var(--accent-blue);
+  box-shadow: inset 0 -1px 0 currentColor;
+}
+
+.ay-link-btn:active {
+  color: var(--ink-primary);
 }
 
 /* Evidence drawer inside milestone */
@@ -741,7 +771,7 @@ dialog:focus-visible {
   background-color: var(--bg-surface);
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-ring);
-  padding: 12px 14px;
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -751,7 +781,7 @@ dialog:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
   font-size: 12px;
 }
@@ -768,15 +798,19 @@ dialog:focus-visible {
 .ay-lang-btn {
   border: 0;
   background-color: var(--bg-subtle);
-  border-radius: var(--radius-sm);
-  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  padding: 4px 8px;
   font-size: 12px;
   font-weight: 500;
   color: var(--ink-primary);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   cursor: pointer;
+}
+
+.ay-lang-btn:active {
+  background-color: var(--bg-disabled);
 }
 
 .ay-quote-text {
@@ -791,7 +825,7 @@ dialog:focus-visible {
 .ay-evidence-foot {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   flex-wrap: wrap;
   font-size: 12px;
 }
@@ -814,18 +848,23 @@ dialog:focus-visible {
   background-color: var(--bg-dark);
   color: var(--ink-on-dark);
   border-radius: var(--radius-sm);
-  padding: 5px 10px;
+  padding: 4px 12px;
   font-size: 12px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   cursor: pointer;
+}
+
+.ay-action-inline:active:not(:disabled) {
+  background-color: var(--ink-primary);
 }
 
 .ay-action-inline:disabled {
   cursor: progress;
-  opacity: 1;
+  background-color: var(--bg-disabled);
+  color: var(--ink-disabled);
 }
 
 .ay-spare-merged {
@@ -833,10 +872,10 @@ dialog:focus-visible {
   color: var(--good-ink);
   box-shadow: 0 0 0 1px var(--good-ring);
   border-radius: var(--radius-sm);
-  padding: 12px 14px;
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .ay-spare-merged-head {
@@ -872,8 +911,8 @@ dialog:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
   background-color: var(--good-bg);
   color: var(--good-ink);
   box-shadow: 0 0 0 1px var(--good-ring);
@@ -897,7 +936,7 @@ dialog:focus-visible {
 .ay-control-group {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
 
 .ay-control-label-row {
@@ -936,7 +975,7 @@ dialog:focus-visible {
 .ay-seg-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
 .ay-seg-btn {
@@ -944,7 +983,7 @@ dialog:focus-visible {
   background-color: var(--bg-page);
   box-shadow: var(--shadow-ring);
   border-radius: var(--radius-sm);
-  padding: 8px 10px;
+  padding: 8px 12px;
   font-size: 13px;
   font-weight: 500;
   color: var(--ink-secondary);
@@ -958,6 +997,10 @@ dialog:focus-visible {
   background-color: var(--bg-subtle);
 }
 
+.ay-seg-btn:active {
+  background-color: var(--bg-disabled);
+}
+
 .ay-seg-btn.is-active {
   background-color: var(--bg-dark);
   color: var(--ink-on-dark);
@@ -965,13 +1008,12 @@ dialog:focus-visible {
 }
 
 .ay-sim-readout {
-  background-color: var(--bg-page);
+  background-color: var(--bg-subtle);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-ring);
-  padding: 18px 20px;
+  padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .ay-readout-hero {
@@ -982,7 +1024,7 @@ dialog:focus-visible {
   flex-wrap: wrap;
 }
 
-.ay-readout-kicker {
+.ay-readout-label {
   font-size: 13px;
   color: var(--ink-secondary);
   margin-bottom: 4px;
@@ -1004,8 +1046,8 @@ dialog:focus-visible {
 }
 
 .ay-verdict-badge {
-  padding: 5px 11px;
-  border-radius: var(--radius-pill);
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -1034,17 +1076,17 @@ dialog:focus-visible {
 .ay-kpi-strip {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .ay-kpi-cell {
   background-color: var(--bg-surface);
   box-shadow: var(--shadow-ring);
   border-radius: var(--radius-sm);
-  padding: 10px 12px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .ay-kpi-label {
@@ -1065,15 +1107,15 @@ dialog:focus-visible {
 .ay-breakdown {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .ay-breakdown-bar {
   height: 8px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs);
   overflow: hidden;
   display: flex;
-  background-color: var(--bg-subtle);
+  background-color: var(--bg-surface);
 }
 
 .ay-bar-upfront {
@@ -1088,7 +1130,7 @@ dialog:focus-visible {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
 }
 
@@ -1116,10 +1158,10 @@ dialog:focus-visible {
 /* Head-to-head rival table */
 .ay-rival-board {
   border-top: 1px solid var(--border-subtle);
-  padding-top: 18px;
+  padding-top: 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .ay-rival-head {
@@ -1161,7 +1203,7 @@ dialog:focus-visible {
 .ay-compare-table th,
 .ay-compare-table td {
   text-align: left;
-  padding: 10px 12px;
+  padding: 12px;
   border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
 }
@@ -1181,9 +1223,9 @@ dialog:focus-visible {
 .ay-cap-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
   background-color: var(--bg-subtle);
   color: var(--ink-secondary);
   font-size: 12px;
@@ -1200,7 +1242,7 @@ dialog:focus-visible {
   background-color: var(--bg-page);
   box-shadow: var(--shadow-ring);
   border-radius: var(--radius-md);
-  padding: 14px 16px;
+  padding: 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1215,6 +1257,10 @@ dialog:focus-visible {
   box-shadow: var(--shadow-card-hover);
 }
 
+.ay-lead-btn:active:not(:disabled) {
+  background-color: var(--bg-subtle);
+}
+
 .ay-lead-btn.is-done {
   background-color: var(--good-bg);
   box-shadow: 0 0 0 1px var(--good-ring);
@@ -1222,13 +1268,14 @@ dialog:focus-visible {
 
 .ay-lead-btn:disabled {
   cursor: progress;
-  opacity: 1;
+  background-color: var(--bg-disabled);
+  color: var(--ink-disabled);
 }
 
 .ay-lead-main {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -1262,14 +1309,14 @@ dialog:focus-visible {
 .ay-quote-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .ay-quote-card {
-  background-color: var(--bg-page);
-  box-shadow: var(--shadow-ring);
-  border-radius: var(--radius-md);
-  padding: 14px 16px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1302,7 +1349,7 @@ dialog:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
   font-size: 11px;
   color: var(--ink-muted);
@@ -1316,23 +1363,23 @@ dialog:focus-visible {
   padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .ay-watchlist-row {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
 .ay-watch-chip {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 8px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background-color: var(--bg-page);
-  box-shadow: var(--shadow-ring);
+  border: 1px solid var(--border-subtle);
   font-size: 13px;
 }
 
@@ -1366,10 +1413,11 @@ dialog:focus-visible {
   margin: 0;
   font-size: 17px;
   font-weight: 600;
+  text-wrap: balance;
 }
 
 .ay-dialog-body {
-  padding: 18px 20px 24px;
+  padding: 20px 20px 24px;
   overflow-y: auto;
   max-height: calc(86dvh - 64px);
   display: flex;
@@ -1380,14 +1428,14 @@ dialog:focus-visible {
 .ay-budget-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
 }
 
 .ay-route-block {
   background-color: var(--bg-page);
-  box-shadow: var(--shadow-ring);
-  border-radius: var(--radius-md);
-  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1400,8 +1448,8 @@ dialog:focus-visible {
   gap: 8px;
   flex-wrap: wrap;
   font-size: 12px;
-  padding: 6px 8px;
-  border-radius: 4px;
+  padding: 8px;
+  border-radius: var(--radius-xs);
   background-color: var(--bg-surface);
 }
 
@@ -1413,7 +1461,7 @@ dialog:focus-visible {
 .ay-route-meta {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
@@ -1424,10 +1472,10 @@ dialog:focus-visible {
 
 .ay-code-block {
   margin: 0;
-  padding: 14px 16px;
+  padding: 16px;
   border-radius: var(--radius-md);
   background-color: var(--bg-page);
-  box-shadow: var(--shadow-ring);
+  border: 1px solid var(--border-subtle);
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.55;
@@ -1459,7 +1507,7 @@ dialog:focus-visible {
 }
 
 @media (max-width: 860px) {
-  .ay-callout-grid,
+  .ay-metric-grid,
   .ay-sim-grid,
   .ay-quote-grid,
   .ay-budget-grid {
@@ -1468,10 +1516,18 @@ dialog:focus-visible {
 }
 
 @media (max-width: 600px) {
+  .ay-topbar {
+    position: static;
+  }
+
   .ay-topbar-inner,
   .ay-main {
-    padding-left: 14px;
-    padding-right: 14px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .ay-topbar-inner {
+    gap: 8px;
   }
 
   .ay-search-form {

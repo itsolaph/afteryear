@@ -53,7 +53,7 @@ export const RECORDED_AUDITS: Record<string, AuditBundle> = {
     walletBalanceMicroUsd: 917_968,
     headline: "Sony WH-1000XM5: swivel hinge risk dominates Year 2",
     summary:
-      "25 of 25 broken eBay comps clear at $55 median while Chinese repair shops on Bilibili and Xiaohongshu document recurring swivel-yoke cracks — yet a $12.46 aftermarket hinge flips ownership economics.",
+      "25 of 25 broken eBay comps clear at $55 median while Chinese repair shops on Bilibili and Xiaohongshu document recurring swivel-yoke cracks, yet a $12.46 aftermarket hinge flips ownership economics.",
     discoveryPlan: [
       {
         silo: "ebay_parts",
@@ -77,7 +77,7 @@ export const RECORDED_AUDITS: Record<string, AuditBundle> = {
             uptimePct: 100,
             medianLatencySec: 1.4,
             selected: false,
-            skipReason: "4.5x higher cost than badger",
+            skipReason: "4.5x higher cost",
           },
           {
             provider: "anyapi",
@@ -442,7 +442,7 @@ export const RECORDED_AUDITS: Record<string, AuditBundle> = {
         sentenceIdx: 0,
       },
     ],
-    rivalSkuSuggestions: ["Bose QuietComfort Ultra", "Roborock Qrevo S"],
+    rivalSkuSuggestions: ["Bose QuietComfort Ultra"],
     calloutMetric: {
       title: "Verified hinge spare",
       value: "$12.46",
@@ -725,7 +725,7 @@ export const RECORDED_AUDITS: Record<string, AuditBundle> = {
         sentenceIdx: 0,
       },
     ],
-    rivalSkuSuggestions: ["Sony WH-1000XM5", "Roborock Qrevo S"],
+    rivalSkuSuggestions: ["Sony WH-1000XM5"],
     calloutMetric: {
       title: "Parts-only ratio",
       value: "5% (1/20)",
@@ -1085,7 +1085,7 @@ export const RECORDED_AUDITS: Record<string, AuditBundle> = {
         sentenceIdx: 0,
       },
     ],
-    rivalSkuSuggestions: ["Sony WH-1000XM5", "Breville Barista Express"],
+    rivalSkuSuggestions: ["Dreame L10s Ultra"],
     calloutMetric: {
       title: "Chinese DIY repair cost",
       value: "$5–$19",
@@ -1324,7 +1324,7 @@ export const RECORDED_AUDITS: Record<string, AuditBundle> = {
         sentenceIdx: 0,
       },
     ],
-    rivalSkuSuggestions: ["Roborock Qrevo S", "Sony WH-1000XM5"],
+    rivalSkuSuggestions: ["Gaggia Classic Pro"],
     calloutMetric: {
       title: "Amazon 54mm gasket",
       value: "$3.79",
