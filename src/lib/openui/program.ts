@@ -8,7 +8,11 @@ import type {
 import { getSentenceAt, splitSentences } from "./sentences.ts";
 
 function esc(value: string): string {
-  return JSON.stringify(value.replace(/\r?\n/g, " ").trim());
+  // Escape ]]> so untrusted SKUs or scraped titles can never split OpenUI Lang stream sections
+  return JSON.stringify(value.replace(/\r?\n/g, " ").trim()).replace(
+    /\]\]>/g,
+    "\\u005d\\u005d>",
+  );
 }
 
 function centsToUsdNum(cents: number): number {

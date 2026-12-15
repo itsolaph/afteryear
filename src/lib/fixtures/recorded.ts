@@ -1409,23 +1409,24 @@ export const RECORDED_SPARE_PROBES: Record<string, SpareProbeResult> = {
 
 export function findRecordedAudit(query: string): AuditBundle | null {
   const norm = query.trim().toLowerCase();
-  if (!norm) return null;
+  if (norm.length < 3) return null;
+  const slugified = norm.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   for (const [slug, bundle] of Object.entries(RECORDED_AUDITS)) {
     if (
       slug === norm ||
+      slug === slugified ||
       bundle.sku.toLowerCase() === norm ||
-      bundle.displayName.toLowerCase().includes(norm) ||
-      norm.includes(bundle.sku.toLowerCase())
+      bundle.displayName.toLowerCase() === norm
     ) {
       return bundle;
     }
   }
-  if (norm.includes("xm5")) return RECORDED_AUDITS["sony-wh-1000xm5"];
-  if (norm.includes("qc ultra") || norm.includes("quietcomfort"))
+  if (norm.includes("wh-1000xm5") || norm.includes("xm5")) return RECORDED_AUDITS["sony-wh-1000xm5"];
+  if (norm.includes("qc ultra") || norm.includes("quietcomfort ultra"))
     return RECORDED_AUDITS["bose-quietcomfort-ultra"];
-  if (norm.includes("qrevo") || norm.includes("roborock"))
+  if (norm.includes("qrevo") || norm.includes("roborock qrevo"))
     return RECORDED_AUDITS["roborock-qrevo-s"];
-  if (norm.includes("breville") || norm.includes("bes870") || norm.includes("barista"))
+  if (norm.includes("bes870") || norm.includes("barista express"))
     return RECORDED_AUDITS["breville-barista-express"];
   return null;
 }

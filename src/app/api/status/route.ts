@@ -1,4 +1,5 @@
 import { getWalletBalance, hasLiveMonidKey } from "@/lib/monid/client";
+import { getServerWorkflowCeilingUsd } from "@/lib/monid/rate-limit";
 import { HERO_PRESETS } from "@/lib/fixtures/recorded";
 
 export const dynamic = "force-dynamic";
@@ -6,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const liveAvailable = hasLiveMonidKey();
   const wallet = liveAvailable ? await getWalletBalance() : null;
-  const maxWorkflowUsd = Number(process.env.AFTERYEAR_MAX_WORKFLOW_USD ?? "0.08") || 0.08;
+  const maxWorkflowUsd = getServerWorkflowCeilingUsd();
 
   return Response.json({
     liveAvailable,

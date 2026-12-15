@@ -63,6 +63,8 @@ export default function HomePage() {
   const receiptsDialogRef = useRef<HTMLDialogElement>(null);
   const programDialogRef = useRef<HTMLDialogElement>(null);
   const streamTimerRef = useRef<number | null>(null);
+  const auditAbortRef = useRef<AbortController | null>(null);
+  const activeSkuRef = useRef<string>(DEFAULT_BUNDLE.sku);
 
   // Hydrate live Monid capability + local watchlist
   useEffect(() => {
@@ -89,6 +91,7 @@ export default function HomePage() {
       window.clearInterval(streamTimerRef.current);
       streamTimerRef.current = null;
     }
+    activeSkuRef.current = next.sku;
     setBundle(next);
     setRivalBundle(null);
     setSpareProbes({});
@@ -124,6 +127,7 @@ export default function HomePage() {
       if (streamTimerRef.current !== null) {
         window.clearInterval(streamTimerRef.current);
       }
+      auditAbortRef.current?.abort();
     };
   }, []);
 
@@ -142,12 +146,16 @@ export default function HomePage() {
     async (targetSku: string, targetMode: AuditMode = mode) => {
       const clean = targetSku.trim();
       if (!clean) return;
+      auditAbortRef.current?.abort();
+      const controller = new AbortController();
+      auditAbortRef.current = controller;
       setErrorMsg("");
       setLoadingSku(true);
       try {
         const res = await fetch("/api/audit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             sku: clean,
             mode: targetMode,
@@ -155,6 +163,7 @@ export default function HomePage() {
           }),
         });
         const data = await res.json();
+        if (controller.signal.aborted) return;
         if (!res.ok) {
           throw new Error(data.error || "Audit failed.");
         }
@@ -168,9 +177,12 @@ export default function HomePage() {
         }
         streamNewBundle(nextBundle);
       } catch (err) {
+        if (controller.signal.aborted) return;
         setErrorMsg(err instanceof Error ? err.message : "Could not complete audit.");
       } finally {
-        setLoadingSku(false);
+        if (auditAbortRef.current === controller) {
+          setLoadingSku(false);
+        }
       }
     },
     [maxWorkflowUsd, mode, streamNewBundle],
@@ -178,6 +190,7 @@ export default function HomePage() {
 
   const handleRunSpareProbe = useCallback(
     async (failureId: string, query: string) => {
+      const requestSku = bundle.sku;
       setErrorMsg("");
       setBusyAction(`spare:${failureId}`);
       try {
@@ -185,7 +198,7 @@ export default function HomePage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            sku: bundle.sku,
+            sku: requestSku,
             failureId,
             query,
             mode,
@@ -193,17 +206,23 @@ export default function HomePage() {
           }),
         });
         const data = await res.json();
+        if (activeSkuRef.current !== requestSku) return;
         if (!res.ok) {
           throw new Error(data.error || "Spare-part check failed.");
         }
         const probe = data as SpareProbeResult;
         setSpareProbes((prev) => ({ ...prev, [failureId]: probe }));
-        setBundle((prev) => ({
-          ...prev,
-          receipts: [...prev.receipts, probe.receipt],
-          totalActualMicroUsd: prev.totalActualMicroUsd + probe.receipt.actualMicroUsd,
-        }));
+        setBundle((prev) =>
+          prev.sku !== requestSku
+            ? prev
+            : {
+                ...prev,
+                receipts: [...prev.receipts, probe.receipt],
+                totalActualMicroUsd: prev.totalActualMicroUsd + probe.receipt.actualMicroUsd,
+              },
+        );
       } catch (err) {
+        if (activeSkuRef.current !== requestSku) return;
         setErrorMsg(err instanceof Error ? err.message : "Could not verify spare part.");
       } finally {
         setBusyAction(null);
@@ -214,6 +233,7 @@ export default function HomePage() {
 
   const handlePitAgainstRival = useCallback(
     async (rivalSku: string) => {
+      const requestSku = bundle.sku;
       setErrorMsg("");
       setBusyAction(`rival:${rivalSku}`);
       try {
@@ -227,6 +247,7 @@ export default function HomePage() {
           }),
         });
         const data = await res.json();
+        if (activeSkuRef.current !== requestSku) return;
         if (!res.ok) {
           throw new Error(data.error || "Rival audit failed.");
         }
@@ -239,12 +260,13 @@ export default function HomePage() {
           }));
         }
       } catch (err) {
+        if (activeSkuRef.current !== requestSku) return;
         setErrorMsg(err instanceof Error ? err.message : "Could not audit rival SKU.");
       } finally {
         setBusyAction(null);
       }
     },
-    [maxWorkflowUsd, mode],
+    [bundle.sku, maxWorkflowUsd, mode],
   );
 
   const openReceipts = useCallback(() => {
@@ -268,13 +290,16 @@ export default function HomePage() {
   );
 
   const handleSaveWatchlist = useCallback(() => {
+    const effectiveFailures = bundle.failures.map((f) =>
+      spareProbes[f.id] ? { ...f, diyPartCents: spareProbes[f.id].priceCents } : f,
+    );
     const tco = computeTco({
       horizonMonths: tcoState.horizonMonths,
       usageIntensity: tcoState.usageIntensity,
       repairMode: tcoState.repairMode,
       exitStrategy: tcoState.exitStrategy,
       purchasePath: tcoState.purchasePath,
-      failures: bundle.failures,
+      failures: effectiveFailures,
       economics: bundle.economics,
     });
     setWatchlist((prev) => {
@@ -302,7 +327,7 @@ export default function HomePage() {
       }
       return next;
     });
-  }, [bundle, tcoState]);
+  }, [bundle, spareProbes, tcoState]);
 
   const activeTotalMicroUsd =
     bundle.totalActualMicroUsd + (rivalBundle?.totalActualMicroUsd ?? 0);
@@ -311,9 +336,25 @@ export default function HomePage() {
     <>
       <header className="ay-topbar">
         <div className="ay-topbar-inner">
-          <div className="ay-brand">
-            <span className="ay-brand-mark">AY</span>
-            <span>Afteryear</span>
+          <div className="ay-brand-row">
+            <div className="ay-brand">
+              <span className="ay-brand-mark">AY</span>
+              <span>Afteryear</span>
+            </div>
+            <button
+              type="button"
+              className="ay-wallet-pill ay-wallet-mobile ay-mono"
+              onClick={openReceipts}
+            >
+              <Wallet size={13} />
+              <span>
+                {statusInfo.walletBalanceMicroUsd !== null
+                  ? `Wallet ${formatMicroUsd(statusInfo.walletBalanceMicroUsd)}`
+                  : mode === "live"
+                    ? "Key needed"
+                    : "Zero-key"}
+              </span>
+            </button>
           </div>
 
           <div className="ay-top-controls">
@@ -354,11 +395,15 @@ export default function HomePage() {
               </select>
             </label>
 
-            <button type="button" className="ay-wallet-pill ay-mono" onClick={openReceipts}>
+            <button
+              type="button"
+              className="ay-wallet-pill ay-wallet-desktop ay-mono"
+              onClick={openReceipts}
+            >
               <Wallet size={13} />
               <span>
                 {statusInfo.walletBalanceMicroUsd !== null
-                  ? `Monid ${formatMicroUsd(statusInfo.walletBalanceMicroUsd)}`
+                  ? `Wallet ${formatMicroUsd(statusInfo.walletBalanceMicroUsd)}`
                   : mode === "live"
                     ? "Monid key needed"
                     : "Zero-key replay"}
@@ -404,9 +449,10 @@ export default function HomePage() {
           <div className="ay-preset-row">
             <span className="ay-preset-label">Captured Monid presets:</span>
             {HERO_PRESETS.map((preset) => {
+              const canonical = RECORDED_AUDITS[preset.slug]?.sku.toLowerCase() ?? "";
               const selected =
-                bundle.sku.toLowerCase() === preset.label.toLowerCase() ||
-                bundle.sku.toLowerCase().includes(preset.slug.split("-")[0]);
+                bundle.sku.toLowerCase() === canonical ||
+                bundle.sku.toLowerCase() === preset.label.toLowerCase();
               return (
                 <button
                   key={preset.slug}
@@ -415,6 +461,8 @@ export default function HomePage() {
                   onClick={() => {
                     const next = RECORDED_AUDITS[preset.slug];
                     if (mode === "recorded" && next) {
+                      auditAbortRef.current?.abort();
+                      setLoadingSku(false);
                       setSkuInput(next.sku);
                       setErrorMsg("");
                       streamNewBundle(next);

@@ -131,6 +131,17 @@ dialog:focus-visible {
   flex-wrap: wrap;
 }
 
+.ay-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ay-wallet-mobile {
+  display: none;
+}
+
 .ay-brand {
   display: flex;
   align-items: center;
@@ -299,6 +310,7 @@ dialog:focus-visible {
   font-weight: 500;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   cursor: pointer;
   white-space: nowrap;
@@ -414,6 +426,15 @@ dialog:focus-visible {
   font-size: 15px;
   color: var(--ink-secondary);
   max-width: 68ch;
+}
+
+.ay-meta-inline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--ink-secondary);
 }
 
 .ay-badge-row {
@@ -549,8 +570,8 @@ dialog:focus-visible {
   border-top: 1px solid var(--border-subtle);
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
-  color: var(--ink-muted);
+  font-size: 12px;
+  color: var(--ink-secondary);
 }
 
 /* Main panels */
@@ -1527,11 +1548,37 @@ dialog:focus-visible {
   }
 
   .ay-topbar-inner {
+    flex-direction: column;
+    align-items: stretch;
     gap: 8px;
+  }
+
+  .ay-wallet-desktop {
+    display: none;
+  }
+
+  .ay-wallet-mobile {
+    display: inline-flex;
+  }
+
+  .ay-top-controls {
+    justify-content: space-between;
   }
 
   .ay-search-form {
     flex-direction: column;
+  }
+
+  .ay-preset-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+
+  .ay-preset-label,
+  .ay-preset-btn {
+    flex-shrink: 0;
   }
 
   .ay-sheet-head,

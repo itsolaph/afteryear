@@ -77,6 +77,11 @@ function clampInt(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
+function nonNegInt(n: number): number {
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round(n);
+}
+
 /**
  * Compute integer probability (in basis points 0..8500) that a failure node
  * occurs within the chosen ownership horizon and usage intensity.
@@ -121,8 +126,14 @@ export function computeTco(params: TcoParams): TcoResult {
   const { economics, failures, usageIntensity, repairMode, exitStrategy, purchasePath } =
     params;
 
-  const upfrontCents =
-    purchasePath === "refurb" ? economics.refurbMarketCents : economics.retailNewCents;
+  const retailNewCents = nonNegInt(economics.retailNewCents);
+  const refurbMarketCents = nonNegInt(economics.refurbMarketCents);
+  const ebayWorkingMedianCents = nonNegInt(economics.ebayWorkingMedianCents);
+  const ebayForPartsMedianCents = nonNegInt(economics.ebayForPartsMedianCents);
+  const ebayForPartsCount = nonNegInt(economics.ebayForPartsCount);
+  const ebayWorkingCount = nonNegInt(economics.ebayWorkingCount);
+
+  const upfrontCents = purchasePath === "refurb" ? refurbMarketCents : retailNewCents;
 
   let oemExpectedRepairCents = 0;
   let diyExpectedRepairCents = 0;
@@ -138,12 +149,13 @@ export function computeTco(params: TcoParams): TcoResult {
       activeFailureCount += 1;
     }
 
-    const oemCost = Math.max(0, Math.round(node.oemRepairCents));
-    const diyCost = Math.max(0, Math.round(node.diyPartCents)) + DIY_SHIPPING_ALLOWANCE_CENTS;
-    const replaceCost = Math.max(
-      0,
-      economics.refurbMarketCents - Math.round(economics.ebayForPartsMedianCents * 0.85),
-    );
+    const oemCost = nonNegInt(node.oemRepairCents);
+    const diyPart = nonNegInt(node.diyPartCents);
+    const isSoftwareOnly = oemCost === 0 && diyPart === 0;
+    const diyCost = isSoftwareOnly ? 0 : diyPart + DIY_SHIPPING_ALLOWANCE_CENTS;
+    const replaceCost = isSoftwareOnly
+      ? 0
+      : Math.max(0, refurbMarketCents - Math.round(ebayForPartsMedianCents * 0.85));
 
     oemExpectedRepairCents += Math.round((oemCost * probBps) / BPS_SCALE);
     diyExpectedRepairCents += Math.round((diyCost * probBps) / BPS_SCALE);
@@ -155,9 +167,9 @@ export function computeTco(params: TcoParams): TcoResult {
   }
 
   // Factor eBay "For Parts" ratio into survival if sample is meaningful (bounded +-8pp).
-  const totalEbay = economics.ebayForPartsCount + economics.ebayWorkingCount;
+  const totalEbay = ebayForPartsCount + ebayWorkingCount;
   if (totalEbay >= 6) {
-    const brokenSharePct = Math.round((economics.ebayForPartsCount * 100) / totalEbay);
+    const brokenSharePct = Math.round((ebayForPartsCount * 100) / totalEbay);
     if (brokenSharePct >= 35) {
       survival24mBps = Math.max(1500, survival24mBps - 600);
     } else if (brokenSharePct <= 12) {
@@ -185,9 +197,9 @@ export function computeTco(params: TcoParams): TcoResult {
         : horizonMonths <= 24
           ? 10_000
           : clampInt(10_000 - (horizonMonths - 24) * 140, 6200, 10_000);
-    grossExitCents = Math.round((economics.ebayWorkingMedianCents * ageDecayBps) / BPS_SCALE);
+    grossExitCents = Math.round((ebayWorkingMedianCents * ageDecayBps) / BPS_SCALE);
   } else if (exitStrategy === "sell_for_parts") {
-    grossExitCents = Math.max(0, Math.round(economics.ebayForPartsMedianCents));
+    grossExitCents = ebayForPartsMedianCents;
   }
 
   const exitFeeCents =
@@ -197,23 +209,18 @@ export function computeTco(params: TcoParams): TcoResult {
   const netTotalCents = Math.max(0, upfrontCents + expectedRepairCents - netExitRecoveryCents);
   const trueMonthlyCents = Math.round(netTotalCents / horizonMonths);
 
-  // Break-even refurb price: retail new minus extra early-out-of-warranty repair exposure (~25% of OEM repair).
+  // Break-even refurb price: retail new minus extra early-out-of-warranty repair exposure.
   const breakEvenRefurbCents = Math.max(
-    economics.ebayWorkingMedianCents,
-    economics.retailNewCents - Math.round(oemExpectedRepairCents * 1.15) - 2500,
+    ebayWorkingMedianCents,
+    Math.max(0, retailNewCents - Math.round(oemExpectedRepairCents * 1.15) - 2500),
   );
 
   // Transparent deterministic verdict rules.
   const repairToRetailPct =
-    economics.retailNewCents > 0
-      ? Math.round((expectedRepairCents * 100) / economics.retailNewCents)
-      : 0;
+    retailNewCents > 0 ? Math.round((expectedRepairCents * 100) / retailNewCents) : 0;
   const refurbDiscountPct =
-    economics.retailNewCents > 0
-      ? Math.round(
-          ((economics.retailNewCents - economics.refurbMarketCents) * 100) /
-            economics.retailNewCents,
-        )
+    retailNewCents > 0
+      ? Math.round(((retailNewCents - refurbMarketCents) * 100) / retailNewCents)
       : 0;
 
   let verdict: OwnershipVerdict;
@@ -228,7 +235,7 @@ export function computeTco(params: TcoParams): TcoResult {
     verdict = "diy_viable";
     verdictLabel = "DIY-viable buy";
     verdictReason = `Third-party spare parts cut expected repair spend by ${formatCents(diySavingsCents)} vs OEM service.`;
-  } else if (refurbDiscountPct >= 22 && economics.refurbMarketCents <= breakEvenRefurbCents) {
+  } else if (refurbDiscountPct >= 22 && refurbMarketCents <= breakEvenRefurbCents) {
     verdict = "buy_refurb";
     verdictLabel = "Buy refurb over new";
     verdictReason = `Refurb saves ${refurbDiscountPct}% upfront and stays under the ${formatCents(breakEvenRefurbCents)} break-even ceiling.`;
@@ -259,8 +266,9 @@ export function computeTco(params: TcoParams): TcoResult {
 }
 
 export function formatCents(cents: number, showDecimals = false): string {
-  const neg = cents < 0;
-  const abs = Math.abs(Math.round(cents));
+  const safe = Number.isFinite(cents) ? cents : 0;
+  const neg = safe < 0;
+  const abs = Math.abs(Math.round(safe));
   const dollars = Math.floor(abs / 100);
   const rem = abs % 100;
   const prefix = neg ? "-$" : "$";

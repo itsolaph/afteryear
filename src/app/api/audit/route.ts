@@ -2,6 +2,7 @@ import { z } from "zod/v4";
 import { findRecordedAudit } from "@/lib/fixtures/recorded";
 import { runLiveHardwareAudit } from "@/lib/monid/adapters";
 import { hasLiveMonidKey, MonidError } from "@/lib/monid/client";
+import { checkLiveRateLimit, getServerWorkflowCeilingUsd } from "@/lib/monid/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -53,10 +54,21 @@ export async function POST(req: Request) {
     );
   }
 
+  const rate = checkLiveRateLimit();
+  if (!rate.ok) {
+    return Response.json(
+      { error: `Live rate limit reached. Try again in ${rate.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } },
+    );
+  }
+
+  const serverCeiling = getServerWorkflowCeilingUsd();
+  const effectiveCap = Math.min(maxWorkflowUsd ?? serverCeiling, serverCeiling);
+
   try {
     const bundle = await runLiveHardwareAudit({
       sku,
-      workflowCapUsd: maxWorkflowUsd ?? 0.06,
+      workflowCapUsd: effectiveCap,
       signal: req.signal,
     });
     return Response.json(bundle);

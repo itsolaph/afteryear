@@ -67,19 +67,19 @@ export interface MonidRunResult {
 export function parsePriceMicroUsd(priceObj: unknown): number {
   if (!priceObj || typeof priceObj !== "object") return 0;
   const p = priceObj as Record<string, unknown>;
-  if (typeof p.value === "number") {
-    return p.unit === "MICRO_DOLLAR" ? Math.round(p.value) : usdToMicroUsd(p.value);
+  if (typeof p.value === "number" && Number.isFinite(p.value)) {
+    return p.unit === "MICRO_DOLLAR" ? Math.max(0, Math.round(p.value)) : usdToMicroUsd(p.value);
   }
   const amount = p.amount as Record<string, unknown> | undefined;
-  if (amount && typeof amount.value === "number") {
+  if (amount && typeof amount.value === "number" && Number.isFinite(amount.value)) {
     return amount.unit === "MICRO_DOLLAR"
-      ? Math.round(amount.value)
+      ? Math.max(0, Math.round(amount.value))
       : usdToMicroUsd(amount.value);
   }
   const reported = p.reportedCost as Record<string, unknown> | undefined;
-  if (reported && typeof reported.value === "number") {
+  if (reported && typeof reported.value === "number" && Number.isFinite(reported.value)) {
     return reported.unit === "MICRO_DOLLAR"
-      ? Math.round(reported.value)
+      ? Math.max(0, Math.round(reported.value))
       : usdToMicroUsd(reported.value);
   }
   return 0;
@@ -139,7 +139,11 @@ async function monidFetch(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), init.timeoutMs ?? 30_000);
   const onAbort = () => controller.abort();
-  init.signal?.addEventListener("abort", onAbort, { once: true });
+  if (init.signal?.aborted) {
+    controller.abort();
+  } else {
+    init.signal?.addEventListener("abort", onAbort, { once: true });
+  }
 
   try {
     const res = await fetch(`${MONID_API_BASE}${path}`, {
@@ -341,11 +345,13 @@ export async function runEndpointBudgeted(args: {
 
     let finalJson = json;
     const runId = String(json.runId ?? json.id ?? "");
+    let acceptedAsync = false;
 
     if (
       (status === 202 || json.status === "QUEUED" || json.status === "RUNNING") &&
       runId
     ) {
+      acceptedAsync = true;
       const deadline = Date.now() + 35_000;
       while (Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 1400));
@@ -354,6 +360,15 @@ export async function runEndpointBudgeted(args: {
           signal: args.signal,
           timeoutMs: 12_000,
         });
+        if (poll.status >= 400) {
+          if (poll.status >= 500) continue;
+          args.budget.settle(reservation.reservationId, reservation.reservedMicroUsd);
+          throw new MonidError(
+            `Monid poll returned HTTP ${poll.status}.`,
+            `POLL_HTTP_${poll.status}`,
+            poll.status,
+          );
+        }
         finalJson = poll.json;
         const st = String(finalJson.status ?? "");
         if (st === "COMPLETED" || st === "FAILED" || st === "TIMED_OUT" || st === "STOPPED") {
@@ -365,7 +380,7 @@ export async function runEndpointBudgeted(args: {
     const finalProviderStatus = (
       finalJson.providerResponse as Record<string, unknown> | undefined
     )?.httpStatus;
-    const finalStatus = String(finalJson.status ?? "COMPLETED");
+    const finalStatus = String(finalJson.status ?? (acceptedAsync ? "TIMED_OUT" : "COMPLETED"));
     const output = finalJson.output ?? finalJson.result ?? finalJson.data;
 
     if (
@@ -373,7 +388,12 @@ export async function runEndpointBudgeted(args: {
       (typeof finalProviderStatus === "number" && finalProviderStatus >= 400) ||
       output == null
     ) {
-      args.budget.release(reservation.reservationId);
+      // If async run timed out after Monid accepted 202, settle conservatively at reserved cap
+      if (acceptedAsync && (finalStatus === "TIMED_OUT" || finalStatus === "RUNNING" || finalStatus === "QUEUED")) {
+        args.budget.settle(reservation.reservationId, reservation.reservedMicroUsd);
+      } else {
+        args.budget.release(reservation.reservationId);
+      }
       throw new MonidError(
         `Monid run failed (${finalStatus} / HTTP ${finalProviderStatus ?? status}).`,
         `RUN_${finalStatus}_${finalProviderStatus ?? status}`,

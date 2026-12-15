@@ -77,7 +77,9 @@ export class WorkflowBudget {
   }
 
   reserve(label: string, proposedCapMicroUsd: number): ReserveOutcome {
-    const req = Math.max(0, Math.round(proposedCapMicroUsd));
+    const req = Number.isFinite(proposedCapMicroUsd)
+      ? Math.max(0, Math.round(proposedCapMicroUsd))
+      : this.capMicroUsd + 1;
     const avail = this.availableMicroUsd;
     if (req > avail) {
       return {
@@ -105,7 +107,8 @@ export class WorkflowBudget {
       return this.snapshot();
     }
     this.reservations.delete(reservationId);
-    const actual = Math.max(0, Math.round(actualMicroUsd));
+    const parsed = Number.isFinite(actualMicroUsd) ? Math.max(0, Math.round(actualMicroUsd)) : reserved;
+    const actual = Math.min(reserved, parsed);
     this.completedMicroUsd += actual;
     return this.snapshot();
   }

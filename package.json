@@ -1,6 +1,8 @@
 {
   "name": "afteryear",
   "version": "0.1.0",
+  "author": "olaph",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
@@ -19,7 +21,6 @@
     "@openuidev/react-lang": "1.3.0",
     "lucide-react": "^0.575.0",
     "next": "16.4.6",
-    "openai": "^6.49.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "zod": "^4.3.6"

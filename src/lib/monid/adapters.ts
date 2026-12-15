@@ -21,6 +21,7 @@ import {
 } from "./client.ts";
 import { categoryLabel, classifyHardwareCategory, suggestRivals } from "./planner.ts";
 import { buildOpenUIProgram } from "../openui/program.ts";
+import { safeHttpUrl } from "../url.ts";
 
 function medianNum(values: number[]): number {
   if (values.length === 0) return 0;
@@ -37,7 +38,10 @@ function parseDollarsToCents(raw: unknown): number {
   }
   if (typeof raw === "string") {
     const m = raw.replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
-    if (m) return Math.max(0, Math.round(Number(m[1]) * 100));
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n)) return Math.max(0, Math.round(n * 100));
+    }
   }
   return 0;
 }
@@ -320,13 +324,16 @@ export async function runLiveHardwareAudit(args: {
   discoveryPlan.push(...discoveredBatches);
 
   // Pick healthiest & cheapest route for anyapi /ebay.sold_listings_thin
-  let chosenEbayRoute = "badger";
+  let chosenEbayRoute: string | null = "badger";
   let chosenEbayUptime: number | undefined = 100;
   if (ebayInspect && ebayInspect.variants.length > 0) {
     const routeDecision = selectBestRoute(ebayInspect.variants, budget.availableMicroUsd);
     if (routeDecision.selected?.route) {
       chosenEbayRoute = routeDecision.selected.route;
       chosenEbayUptime = routeDecision.selected.uptimePct;
+    } else {
+      chosenEbayRoute = null;
+      chosenEbayUptime = undefined;
     }
     // Annotate eBay discovery plan with exact inspected route matrix
     const ebayPlan = discoveryPlan.find((p) => p.silo === "ebay_parts");
@@ -338,9 +345,9 @@ export async function runLiveHardwareAudit(args: {
         estimatedMicroUsd: v.estimatedMicroUsd,
         uptimePct: v.uptimePct,
         medianLatencySec: v.medianLatencySec,
-        selected: v.route === chosenEbayRoute,
+        selected: chosenEbayRoute !== null && v.route === chosenEbayRoute,
         skipReason:
-          v.route === chosenEbayRoute
+          chosenEbayRoute !== null && v.route === chosenEbayRoute
             ? undefined
             : routeDecision.rejected.find((r) => r.label === v.label)?.reason ??
               "higher cost than selected route",
@@ -348,31 +355,34 @@ export async function runLiveHardwareAudit(args: {
     }
   }
 
-  // STEP 3: Execute budgeted multi-silo live runs in parallel
+  // STEP 3: Execute budgeted multi-silo live runs in 2 waves (core pricing+threads+spares first)
   const ebayPartsPrices: number[] = [];
   const ebayWorkingPrices: number[] = [];
 
-  const tasks: Array<Promise<void>> = [];
+  const coreTasks: Array<Promise<void>> = [];
+  const secondaryTasks: Array<Promise<void>> = [];
 
   // 3a. eBay Sold — For Parts
-  tasks.push(
-    (async () => {
-      const maxCap = usdToMicroUsd(0.005);
-      try {
-        const run = await runEndpointBudgeted({
-          label: "ebay_parts",
-          provider: "anyapi",
-          endpoint: "/ebay.sold_listings_thin",
-          input: {
-            body: {
-              query: `${sku} parts broken`,
-              limit: 20,
-              sort: "ended_recently",
-              route: chosenEbayRoute,
+  if (chosenEbayRoute !== null) {
+    const ebayRoute = chosenEbayRoute;
+    coreTasks.push(
+      (async () => {
+        const maxCap = usdToMicroUsd(0.005);
+        try {
+          const run = await runEndpointBudgeted({
+            label: "ebay_parts",
+            provider: "anyapi",
+            endpoint: "/ebay.sold_listings_thin",
+            input: {
+              body: {
+                query: `${sku} parts broken`,
+                limit: 20,
+                sort: "ended_recently",
+                route: ebayRoute,
+              },
             },
-          },
-          maxCostMicroUsd: maxCap,
-          budget,
+            maxCostMicroUsd: maxCap,
+            budget,
           signal: args.signal,
         });
         const items =
@@ -401,7 +411,7 @@ export async function runLiveHardwareAudit(args: {
               typeof it.soldUtc === "number"
                 ? new Date(it.soldUtc * 1000).toISOString().slice(0, 10)
                 : undefined,
-            url: typeof it.url === "string" ? it.url : undefined,
+            url: safeHttpUrl(it.url),
             originalText: `Sold for $${(cents / 100).toFixed(2)} (${String(it.condition ?? "Parts only")}): ${String(it.title ?? "")}.`,
             priceCents: cents,
             condition: "for_parts",
@@ -445,23 +455,23 @@ export async function runLiveHardwareAudit(args: {
   );
 
   // 3b. eBay Sold — Working Used
-  tasks.push(
-    (async () => {
-      const maxCap = usdToMicroUsd(0.005);
-      try {
-        const run = await runEndpointBudgeted({
-          label: "ebay_working",
-          provider: "anyapi",
-          endpoint: "/ebay.sold_listings_thin",
-          input: {
-            body: {
-              query: sku,
-              condition: "used",
-              limit: 20,
-              sort: "ended_recently",
-              route: chosenEbayRoute,
+    coreTasks.push(
+      (async () => {
+        const maxCap = usdToMicroUsd(0.005);
+        try {
+          const run = await runEndpointBudgeted({
+            label: "ebay_working",
+            provider: "anyapi",
+            endpoint: "/ebay.sold_listings_thin",
+            input: {
+              body: {
+                query: sku,
+                condition: "used",
+                limit: 20,
+                sort: "ended_recently",
+                route: ebayRoute,
+              },
             },
-          },
           maxCostMicroUsd: maxCap,
           budget,
           signal: args.signal,
@@ -489,7 +499,7 @@ export async function runLiveHardwareAudit(args: {
               typeof list[0].soldUtc === "number"
                 ? new Date(list[0].soldUtc * 1000).toISOString().slice(0, 10)
                 : undefined,
-            url: typeof list[0].url === "string" ? list[0].url : undefined,
+            url: safeHttpUrl(list[0].url),
             originalText: `Sold working pre-owned for $${(cents / 100).toFixed(2)}: ${String(list[0].title ?? "")}.`,
             priceCents: cents,
             condition: "used_working",
@@ -532,8 +542,10 @@ export async function runLiveHardwareAudit(args: {
     })(),
   );
 
+  }
+
   // 3c. Reddit Owner Threads (scrapecreators primary; demonstrates automatic fallback tracking)
-  tasks.push(
+  coreTasks.push(
     (async () => {
       const maxCap = usdToMicroUsd(0.003);
       try {
@@ -566,7 +578,7 @@ export async function runLiveHardwareAudit(args: {
             runId: run.runId,
             title: title || `${sku} Reddit thread`,
             author: `r/${String(p.subreddit ?? "hardware")}`,
-            url: typeof p.url === "string" ? p.url : undefined,
+            url: safeHttpUrl(p.url),
             originalText: combined,
           });
         }
@@ -612,7 +624,7 @@ export async function runLiveHardwareAudit(args: {
     category === "computing" ||
     category === "general"
   ) {
-    tasks.push(
+    secondaryTasks.push(
       (async () => {
         const maxCap = usdToMicroUsd(0.002);
         try {
@@ -638,7 +650,7 @@ export async function runLiveHardwareAudit(args: {
               runId: run.runId,
               title: title || `${sku} Bilibili teardown`,
               author: "Bilibili Teardown",
-              url: typeof item.url === "string" ? item.url : undefined,
+              url: safeHttpUrl(item.url),
               originalText: `${title}${text ? ` — ${text.slice(0, 260)}` : ""}`,
             });
           }
@@ -676,7 +688,7 @@ export async function runLiveHardwareAudit(args: {
       })(),
     );
 
-    tasks.push(
+    secondaryTasks.push(
       (async () => {
         const maxCap = usdToMicroUsd(0.008);
         try {
@@ -703,7 +715,7 @@ export async function runLiveHardwareAudit(args: {
               title: title || `${sku} Xiaohongshu note`,
               author: "Xiaohongshu",
               date: typeof item.posted_at === "string" ? item.posted_at.slice(0, 10) : undefined,
-              url: typeof item.url === "string" ? item.url : undefined,
+              url: safeHttpUrl(item.url),
               originalText: `${title}${text ? ` — ${text.slice(0, 260)}` : ""}`,
             });
           }
@@ -745,7 +757,7 @@ export async function runLiveHardwareAudit(args: {
   // 3e. Companion App Reviews (if SKU has a known companion app)
   const appMatch = matchAppId(sku);
   if (appMatch) {
-    tasks.push(
+    secondaryTasks.push(
       (async () => {
         const maxCap = usdToMicroUsd(0.003);
         try {
@@ -782,7 +794,7 @@ export async function runLiveHardwareAudit(args: {
               title: `${appMatch.appName} (${val}★ v${String(rev.version ?? "latest")}): ${String(rev.title ?? "")}`,
               author: appMatch.appName,
               date: typeof rev.timestamp === "string" ? rev.timestamp.slice(0, 10) : undefined,
-              url: typeof root?.check_url === "string" ? root.check_url : undefined,
+              url: safeHttpUrl(root?.check_url),
               originalText: String(rev.review_text ?? rev.title ?? "").slice(0, 300),
             });
           }
@@ -822,7 +834,7 @@ export async function runLiveHardwareAudit(args: {
   }
 
   // 3f. Spare Parts (Alibaba wholesale for electronics/robotics, Amazon retail for kitchen/tools)
-  tasks.push(
+  coreTasks.push(
     (async () => {
       const isRetail = category === "kitchen-appliance" || category === "power-tool";
       const provider = isRetail ? "serpapi" : "anyapi";
@@ -853,7 +865,7 @@ export async function runLiveHardwareAudit(args: {
             runId: run.runId,
             title: String(it.title ?? `${sku} replacement part`),
             author: isRetail ? "Amazon Parts" : "Alibaba Wholesale",
-            url: typeof (it.url ?? it.link) === "string" ? String(it.url ?? it.link) : undefined,
+            url: safeHttpUrl(it.url ?? it.link),
             originalText: `Replacement part listed at $${(cents / 100).toFixed(2)}: ${String(it.title ?? "")}.`,
             priceCents: cents || undefined,
             condition: "spare_part",
@@ -893,10 +905,31 @@ export async function runLiveHardwareAudit(args: {
     })(),
   );
 
-  await Promise.all(tasks);
+  await Promise.all(coreTasks);
+  await Promise.all(secondaryTasks);
 
-  const workingMedian = Math.round(medianNum(ebayWorkingPrices)) || 22_000;
-  const partsMedian = Math.round(medianNum(ebayPartsPrices)) || Math.round(workingMedian * 0.36);
+  const completedCount = receipts.filter((r) => r.status === "completed").length;
+  if (completedCount === 0) {
+    const firstErr = receipts.find((r) => r.errorCode)?.errorCode ?? "MONID_ALL_SILOS_FAILED";
+    throw new MonidError(
+      `Live Monid audit failed across all silos (${firstErr}). Check your Monid API key, wallet balance, or workflow cap.`,
+      firstErr,
+      502,
+    );
+  }
+  if (ebayWorkingPrices.length === 0 && ebayPartsPrices.length === 0) {
+    throw new MonidError(
+      `No eBay sold comps returned for "${sku}". Try a more specific hardware model name or raise the workflow cap.`,
+      "NO_MARKET_COMPS",
+      404,
+    );
+  }
+
+  const workingMedian =
+    Math.round(medianNum(ebayWorkingPrices)) ||
+    Math.round((medianNum(ebayPartsPrices) || 0) * 2.4);
+  const partsMedian =
+    Math.round(medianNum(ebayPartsPrices)) || Math.round(workingMedian * 0.36);
   const retailEstimate = Math.round(workingMedian * 1.95);
   const refurbEstimate = Math.round(workingMedian * 1.25);
 
@@ -913,7 +946,6 @@ export async function runLiveHardwareAudit(args: {
 
   const failures = extractFailuresFromSources(sku, category, sources, economics);
   const rivals = suggestRivals(sku, category);
-  const completedCount = receipts.filter((r) => r.status === "completed").length;
 
   const program = buildOpenUIProgram({
     sku,
@@ -983,15 +1015,19 @@ export async function runLiveSpareProbe(args: {
     .map((it) => ({
       title: String(it.title ?? `${args.sku} replacement part`),
       priceCents: parseDollarsToCents(it.price ?? it.minPrice),
-      url: typeof it.url === "string" ? it.url : undefined,
+      url: safeHttpUrl(it.url),
     }))
     .filter((it) => it.priceCents > 100);
 
-  const best = priced[0] ?? {
-    title: `${args.sku} aftermarket replacement part`,
-    priceCents: 1_250,
-    url: undefined,
-  };
+  if (priced.length === 0) {
+    throw new MonidError(
+      `No priced aftermarket spare-part listings found for "${args.query}".`,
+      "NO_PRICED_OFFERS",
+      404,
+    );
+  }
+
+  const best = priced[0];
 
   return {
     failureId: args.failureId,

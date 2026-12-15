@@ -26,6 +26,7 @@ import {
   type UsageIntensity,
 } from "../tco";
 import type { AuditBundle, SpareProbeResult } from "../types";
+import { safeHttpUrl } from "../url";
 import { splitSentences } from "./sentences";
 
 export interface SharedTcoState {
@@ -206,8 +207,13 @@ const FailureMilestone = defineComponent({
               <span>{verifiedSpare.vendor}</span>
               <span>run {verifiedSpare.receipt.runId.slice(0, 10)}</span>
               <span>{formatMicroUsd(verifiedSpare.receipt.actualMicroUsd)}</span>
-              {verifiedSpare.url && (
-                <a href={verifiedSpare.url} target="_blank" rel="noreferrer" className="ay-ext-link">
+              {safeHttpUrl(verifiedSpare.url) && (
+                <a
+                  href={safeHttpUrl(verifiedSpare.url)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ay-ext-link"
+                >
                   <span>Listing</span>
                   <ExternalLink size={12} />
                 </a>
@@ -237,8 +243,13 @@ const FailureMilestone = defineComponent({
             <blockquote className="ay-quote-text">“{citedSentence}”</blockquote>
             <div className="ay-evidence-foot">
               <span className="ay-mono ay-run-tag">run {src.runId.slice(0, 12)}</span>
-              {src.url && (
-                <a href={src.url} target="_blank" rel="noreferrer" className="ay-ext-link">
+              {safeHttpUrl(src.url) && (
+                <a
+                  href={safeHttpUrl(src.url)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ay-ext-link"
+                >
                   <span>Open source</span>
                   <ArrowUpRight size={13} />
                 </a>
@@ -337,15 +348,14 @@ const TcoSimulator = defineComponent({
               <input
                 id="ay-horizon-slider"
                 type="range"
-                min={6}
+                min={12}
                 max={48}
                 step={6}
-                value={tcoState.horizonMonths}
+                value={Math.max(12, tcoState.horizonMonths)}
                 onChange={(e) => updateTcoState({ horizonMonths: Number(e.target.value) })}
               />
               <div className="ay-slider-ticks ay-mono">
-                <span>6m</span>
-                <span>18m</span>
+                <span>12m</span>
                 <span>24m</span>
                 <span>36m</span>
                 <span>48m</span>
@@ -554,9 +564,14 @@ const TcoSimulator = defineComponent({
                     <td>{formatCents(bundle.economics.retailNewCents)}</td>
                     <td>{formatCents(rivalBundle.economics.retailNewCents)}</td>
                     <td>
-                      {formatCents(
-                        rivalBundle.economics.retailNewCents - bundle.economics.retailNewCents,
-                      )}
+                      {(() => {
+                        const diff =
+                          rivalBundle.economics.retailNewCents - bundle.economics.retailNewCents;
+                        if (diff === 0) return "Same";
+                        return diff > 0
+                          ? `+${formatCents(diff)} rival`
+                          : `-${formatCents(Math.abs(diff))} rival`;
+                      })()}
                     </td>
                   </tr>
                   <tr>
@@ -564,10 +579,13 @@ const TcoSimulator = defineComponent({
                     <td>{formatCents(bundle.economics.ebayWorkingMedianCents)}</td>
                     <td>{formatCents(rivalBundle.economics.ebayWorkingMedianCents)}</td>
                     <td className="ay-text-good">
-                      {rivalBundle.economics.ebayWorkingMedianCents >=
+                      {rivalBundle.economics.ebayWorkingMedianCents >
                       bundle.economics.ebayWorkingMedianCents
                         ? `+${formatCents(rivalBundle.economics.ebayWorkingMedianCents - bundle.economics.ebayWorkingMedianCents)} rival`
-                        : `+${formatCents(bundle.economics.ebayWorkingMedianCents - rivalBundle.economics.ebayWorkingMedianCents)} primary`}
+                        : rivalBundle.economics.ebayWorkingMedianCents <
+                            bundle.economics.ebayWorkingMedianCents
+                          ? `+${formatCents(bundle.economics.ebayWorkingMedianCents - rivalBundle.economics.ebayWorkingMedianCents)} primary`
+                          : "Same"}
                     </td>
                   </tr>
                   <tr>
@@ -575,9 +593,13 @@ const TcoSimulator = defineComponent({
                     <td>{bundle.economics.ebayForPartsCount} sold</td>
                     <td>{rivalBundle.economics.ebayForPartsCount} sold</td>
                     <td>
-                      {rivalBundle.economics.ebayForPartsCount < bundle.economics.ebayForPartsCount
-                        ? "Fewer broken rivals"
-                        : "Fewer broken primary"}
+                      {(() => {
+                        const d =
+                          rivalBundle.economics.ebayForPartsCount -
+                          bundle.economics.ebayForPartsCount;
+                        if (d === 0) return "Same";
+                        return d < 0 ? `${d} rival` : `+${d} rival`;
+                      })()}
                     </td>
                   </tr>
                   <tr>
@@ -585,9 +607,11 @@ const TcoSimulator = defineComponent({
                     <td>{primaryTco.survival24mPct}%</td>
                     <td>{rivalTco.survival24mPct}%</td>
                     <td>
-                      {rivalTco.survival24mPct - primaryTco.survival24mPct >= 0
+                      {rivalTco.survival24mPct > primaryTco.survival24mPct
                         ? `+${rivalTco.survival24mPct - primaryTco.survival24mPct}pp rival`
-                        : `+${primaryTco.survival24mPct - rivalTco.survival24mPct}pp primary`}
+                        : primaryTco.survival24mPct > rivalTco.survival24mPct
+                          ? `+${primaryTco.survival24mPct - rivalTco.survival24mPct}pp primary`
+                          : "Tie"}
                     </td>
                   </tr>
                   <tr className="ay-compare-winner">
@@ -654,8 +678,13 @@ const EvidenceQuote = defineComponent({
           <span>
             {src.provider} {src.runId.slice(0, 8)}
           </span>
-          {src.url && (
-            <a href={src.url} target="_blank" rel="noreferrer" className="ay-ext-link">
+          {safeHttpUrl(src.url) && (
+            <a
+              href={safeHttpUrl(src.url)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ay-ext-link"
+            >
               <span>Source</span>
               <ArrowUpRight size={13} />
             </a>
@@ -770,14 +799,12 @@ const AuditSheet = defineComponent({
           <div className="ay-sheet-title-col">
             <h1 className="ay-headline">{props.headline}</h1>
             <p className="ay-summary">{props.summary}</p>
-            <div className="ay-badge-row">
-              <span className={`ay-mode-badge is-${bundle.mode}`}>
-                {bundle.mode === "live" ? "Live Monid run" : "Recorded Monid replay"}
-              </span>
-              <span className="ay-cat-badge">{props.category}</span>
-              <span className="ay-conf-badge ay-mono">
-                Confidence: {bundle.economics.sampleConfidence}
-              </span>
+            <div className="ay-meta-inline">
+              {bundle.mode === "live" && (
+                <span className="ay-mode-badge is-live">Live Monid run</span>
+              )}
+              <span>{props.category}</span>
+              <span className="ay-mono">Confidence: {bundle.economics.sampleConfidence}</span>
             </div>
           </div>
 

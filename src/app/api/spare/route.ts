@@ -1,7 +1,8 @@
 import { z } from "zod/v4";
-import { RECORDED_SPARE_PROBES } from "@/lib/fixtures/recorded";
+import { findRecordedAudit, RECORDED_SPARE_PROBES } from "@/lib/fixtures/recorded";
 import { runLiveSpareProbe } from "@/lib/monid/adapters";
 import { hasLiveMonidKey, MonidError } from "@/lib/monid/client";
+import { checkLiveRateLimit, getServerWorkflowCeilingUsd } from "@/lib/monid/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -29,12 +30,11 @@ export async function POST(req: Request) {
   const { sku, failureId, query, mode, maxCostUsd } = parsed.data;
 
   if (mode === "recorded") {
-    const slug = sku.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    const exact =
-      RECORDED_SPARE_PROBES[`${slug}:${failureId}`] ??
-      Object.entries(RECORDED_SPARE_PROBES).find(
-        ([k]) => k.endsWith(`:${failureId}`) || slug.includes(k.split(":")[0]),
-      )?.[1];
+    const recordedBundle = findRecordedAudit(sku);
+    const canonicalSlug = recordedBundle
+      ? recordedBundle.sku.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+      : sku.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const exact = RECORDED_SPARE_PROBES[`${canonicalSlug}:${failureId}`];
     if (!exact) {
       return Response.json(
         {
@@ -54,18 +54,30 @@ export async function POST(req: Request) {
     );
   }
 
+  const rate = checkLiveRateLimit();
+  if (!rate.ok) {
+    return Response.json(
+      { error: `Live rate limit reached. Try again in ${rate.retryAfterSec}s.` },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } },
+    );
+  }
+
+  const serverCeiling = Math.min(0.03, getServerWorkflowCeilingUsd());
+  const effectiveCap = Math.min(maxCostUsd ?? 0.012, serverCeiling);
+
   try {
     const res = await runLiveSpareProbe({
       sku,
       failureId,
       query,
-      maxCostUsd: maxCostUsd ?? 0.012,
+      maxCostUsd: effectiveCap,
       signal: req.signal,
     });
     return Response.json(res);
   } catch (err) {
     const message =
       err instanceof MonidError ? err.message : "Live Monid spare-part check failed.";
-    return Response.json({ error: message }, { status: 502 });
+    const status = err instanceof MonidError && err.httpStatus ? err.httpStatus : 502;
+    return Response.json({ error: message }, { status });
   }
 }
