@@ -1,23 +1,29 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Archivo, DM_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const archivo = Archivo({
+  variable: "--font-display-face",
+  subsets: ["latin"],
+  weight: ["600", "700", "800"],
+});
+
+const dmSans = DM_Sans({
+  variable: "--font-body-face",
   subsets: ["latin"],
   weight: ["400", "500", "600"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const plexMono = IBM_Plex_Mono({
+  variable: "--font-mono-face",
   subsets: ["latin"],
-  weight: ["400", "500"],
+  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
-  title: "Afteryear — 24-Month Hardware Survival & True Ownership Cost",
+  title: "Afteryear: 24-Month Hardware Survival & True Ownership Cost",
   description:
-    "Pre-purchase hardware survival timeline and interactive True Cost of Ownership workbench built with OpenUI Lang 1.0 and Monid cross-silo evidence.",
+    "Pre-purchase hardware survival dossier and zero-LLM True Cost of Ownership simulator built with OpenUI Lang 1.0 and Monid cross-silo evidence.",
 };
 
 export default function RootLayout({
@@ -26,7 +32,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html
+      lang="en"
+      className={`${archivo.variable} ${dmSans.variable} ${plexMono.variable}`}
+    >
       <body>{children}</body>
     </html>
   );

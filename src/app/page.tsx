@@ -1,23 +1,14 @@
 "use client";
 
 import { Renderer } from "@openuidev/react-lang";
-import { Bookmark, Copy, Check, Search, Wallet, X } from "lucide-react";
+import { Bookmark, Check, Copy, Wallet, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HERO_PRESETS, RECORDED_AUDITS } from "@/lib/fixtures/recorded";
+import { RECORDED_AUDITS } from "@/lib/fixtures/recorded";
 import { formatMicroUsd, usdToMicroUsd } from "@/lib/monid/budget";
-import {
-  library,
-  WorkbenchContext,
-  type SharedTcoState,
-} from "@/lib/openui/library";
+import { library, WorkbenchContext, type SharedTcoState } from "@/lib/openui/library";
 import { chunkOpenUIProgram } from "@/lib/openui/program";
 import { computeTco, formatCents } from "@/lib/tco";
-import type {
-  AuditBundle,
-  AuditMode,
-  SpareProbeResult,
-  WatchlistEntry,
-} from "@/lib/types";
+import type { AuditBundle, AuditMode, SpareProbeResult, WatchlistEntry } from "@/lib/types";
 
 const WATCHLIST_KEY = "afteryear.watchlist.v1";
 
@@ -28,6 +19,27 @@ interface StatusPayload {
 }
 
 const DEFAULT_BUNDLE = RECORDED_AUDITS["sony-wh-1000xm5"];
+
+function FooterVermilionBarcode() {
+  const bars = Array.from({ length: 108 }, (_, i) => {
+    const t = i / 107;
+    const density = Math.abs(Math.sin(t * Math.PI * 5.2) * Math.cos(t * Math.PI * 2.7));
+    const w = density > 0.52 ? 5.5 : density > 0.25 ? 3 : 1.5;
+    const h = 44 + Math.round(density * 52);
+    const y = Math.round((96 - h) * 0.5);
+    return { x: i * 11 + 2, y, w, h };
+  });
+
+  return (
+    <div className="syn-footer-barcode" aria-hidden="true">
+      <svg viewBox="0 0 1190 96" preserveAspectRatio="none" className="syn-barcode-svg">
+        {bars.map((b, idx) => (
+          <rect key={idx} x={b.x} y={b.y} width={b.w} height={b.h} />
+        ))}
+      </svg>
+    </div>
+  );
+}
 
 export default function HomePage() {
   const [bundle, setBundle] = useState<AuditBundle>(DEFAULT_BUNDLE);
@@ -66,7 +78,6 @@ export default function HomePage() {
   const auditAbortRef = useRef<AbortController | null>(null);
   const activeSkuRef = useRef<string>(DEFAULT_BUNDLE.sku);
 
-  // Hydrate live Monid capability + local watchlist
   useEffect(() => {
     fetch("/api/status")
       .then((r) => (r.ok ? r.json() : null))
@@ -103,7 +114,6 @@ export default function HomePage() {
       return;
     }
 
-    // Progressive OpenUI Lang 1.0 streaming playback (line-by-line into <Renderer>)
     setIsStreaming(true);
     let idx = 1;
     setStreamedProgram(lines.slice(0, idx).join("\n"));
@@ -186,6 +196,22 @@ export default function HomePage() {
       }
     },
     [maxWorkflowUsd, mode, streamNewBundle],
+  );
+
+  const handleSelectPreset = useCallback(
+    (slug: string, label: string) => {
+      const next = RECORDED_AUDITS[slug];
+      if (mode === "recorded" && next) {
+        auditAbortRef.current?.abort();
+        setLoadingSku(false);
+        setSkuInput(next.sku);
+        setErrorMsg("");
+        streamNewBundle(next);
+      } else {
+        runAudit(next?.sku ?? label, mode);
+      }
+    },
+    [mode, runAudit, streamNewBundle],
   );
 
   const handleRunSpareProbe = useCallback(
@@ -273,7 +299,7 @@ export default function HomePage() {
     const dlg = receiptsDialogRef.current;
     if (!dlg) return;
     dlg.showModal();
-    const body = dlg.querySelector(".ay-dialog-body");
+    const body = dlg.querySelector(".syn-dialog-body");
     if (body) body.scrollTop = 0;
   }, []);
 
@@ -281,13 +307,11 @@ export default function HomePage() {
     const dlg = programDialogRef.current;
     if (!dlg) return;
     dlg.showModal();
-    const body = dlg.querySelector(".ay-dialog-body");
+    const body = dlg.querySelector(".syn-dialog-body");
     if (body) body.scrollTop = 0;
   }, []);
 
-  const isWatched = watchlist.some(
-    (w) => w.sku.toLowerCase() === bundle.sku.toLowerCase(),
-  );
+  const isWatched = watchlist.some((w) => w.sku.toLowerCase() === bundle.sku.toLowerCase());
 
   const handleSaveWatchlist = useCallback(() => {
     const effectiveFailures = bundle.failures.map((f) =>
@@ -329,39 +353,37 @@ export default function HomePage() {
     });
   }, [bundle, spareProbes, tcoState]);
 
+  const activePresetSlug =
+    Object.entries(RECORDED_AUDITS).find(
+      ([, b]) => b.sku.toLowerCase() === bundle.sku.toLowerCase(),
+    )?.[0] ?? null;
+
   const activeTotalMicroUsd =
     bundle.totalActualMicroUsd + (rivalBundle?.totalActualMicroUsd ?? 0);
 
   return (
-    <>
-      <header className="ay-topbar">
-        <div className="ay-topbar-inner">
-          <div className="ay-brand-row">
-            <div className="ay-brand">
-              <span className="ay-brand-mark">AY</span>
-              <span>Afteryear</span>
-            </div>
-            <button
-              type="button"
-              className="ay-wallet-pill ay-wallet-mobile ay-mono"
-              onClick={openReceipts}
-            >
-              <Wallet size={13} />
-              <span>
-                {statusInfo.walletBalanceMicroUsd !== null
-                  ? `Wallet ${formatMicroUsd(statusInfo.walletBalanceMicroUsd)}`
-                  : mode === "live"
-                    ? "Key needed"
-                    : "Zero-key"}
-              </span>
-            </button>
-          </div>
+    <div className="syn-shell">
+      <div className="syn-top-bar-rule" aria-hidden="true" />
 
-          <div className="ay-top-controls">
-            <div className="ay-mode-switch" role="group" aria-label="Monid transport mode">
+      {/* EDITORIAL MASTHEAD: stacked condensed wordmark left + 4-row rule-divided control rail right */}
+      <header className="syn-masthead">
+        <div className="syn-wordmark-col">
+          <div className="syn-wordmark syn-display">
+            <span>AFTER</span>
+            <span>YEAR</span>
+          </div>
+          <p className="syn-wordmark-sub">
+            24-month hardware survival dossier powered by OpenUI Lang 1.0 and Monid.
+          </p>
+        </div>
+
+        <nav className="syn-nav-rail syn-nav-rail-desktop" aria-label="Workbench transport and inspectors">
+          <div className="syn-nav-row">
+            <span className="syn-nav-key">Transport</span>
+            <div className="syn-mode-inline" role="group" aria-label="Monid transport mode">
               <button
                 type="button"
-                className={`ay-mode-opt ${mode === "recorded" ? "is-active" : ""}`}
+                className={`syn-mode-link ${mode === "recorded" ? "is-active" : ""}`}
                 aria-pressed={mode === "recorded"}
                 onClick={() => {
                   setMode("recorded");
@@ -372,7 +394,7 @@ export default function HomePage() {
               </button>
               <button
                 type="button"
-                className={`ay-mode-opt ${mode === "live" ? "is-live-active" : ""}`}
+                className={`syn-mode-link ${mode === "live" ? "is-active" : ""}`}
                 aria-pressed={mode === "live"}
                 onClick={() => {
                   setMode("live");
@@ -382,24 +404,27 @@ export default function HomePage() {
                 Live Monid
               </button>
             </div>
+          </div>
 
-            <label className="ay-mono" aria-label="Workflow spend cap">
-              <select
-                className="ay-cap-select"
-                value={maxWorkflowUsd}
-                onChange={(e) => setMaxWorkflowUsd(Number(e.target.value))}
-              >
-                <option value={0.03}>Cap $0.03</option>
-                <option value={0.05}>Cap $0.05</option>
-                <option value={0.08}>Cap $0.08</option>
-              </select>
+          <div className="syn-nav-row">
+            <label htmlFor="syn-cap-select" className="syn-nav-key">
+              Budget cap
             </label>
-
-            <button
-              type="button"
-              className="ay-wallet-pill ay-wallet-desktop ay-mono"
-              onClick={openReceipts}
+            <select
+              id="syn-cap-select"
+              className="syn-cap-select syn-mono"
+              value={maxWorkflowUsd}
+              onChange={(e) => setMaxWorkflowUsd(Number(e.target.value))}
             >
+              <option value={0.03}>Cap $0.03</option>
+              <option value={0.05}>Cap $0.05</option>
+              <option value={0.08}>Cap $0.08</option>
+            </select>
+          </div>
+
+          <div className="syn-nav-row">
+            <span className="syn-nav-key">Monid balance</span>
+            <button type="button" className="syn-nav-trigger syn-mono" onClick={openReceipts}>
               <Wallet size={13} />
               <span>
                 {statusInfo.walletBalanceMicroUsd !== null
@@ -410,78 +435,71 @@ export default function HomePage() {
               </span>
             </button>
           </div>
-        </div>
-      </header>
 
-      <main className="ay-main">
-        <section className="ay-command-bar" aria-label="Hardware SKU lookup">
-          <form
-            className="ay-search-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              runAudit(skuInput, mode);
-            }}
-          >
-            <div className="ay-input-wrap">
-              <Search size={17} />
-              <input
-                type="text"
-                className="ay-sku-input"
-                aria-label="Hardware model SKU"
-                placeholder="Enter exact hardware model (e.g. Sony WH-1000XM5, Roborock Qrevo S, Breville Barista Express)"
-                value={skuInput}
-                onChange={(e) => setSkuInput(e.target.value)}
-              />
-            </div>
-            <button type="submit" className="ay-primary-btn" disabled={loadingSku}>
-              <span>
-                {loadingSku
-                  ? mode === "live"
-                    ? "Discovering silos…"
-                    : "Streaming OpenUI…"
-                  : mode === "live"
-                    ? "Audit Live via Monid"
-                    : "Run Recorded Audit"}
-              </span>
+          <div className="syn-nav-row">
+            <span className="syn-nav-key">Active dossier</span>
+            <button type="button" className="syn-nav-trigger syn-mono" onClick={openReceipts}>
+              {bundle.sources.length} records · {formatMicroUsd(activeTotalMicroUsd)}
             </button>
-          </form>
+          </div>
+        </nav>
 
-          <div className="ay-preset-row">
-            <span className="ay-preset-label">Captured Monid presets:</span>
-            {HERO_PRESETS.map((preset) => {
-              const canonical = RECORDED_AUDITS[preset.slug]?.sku.toLowerCase() ?? "";
-              const selected =
-                bundle.sku.toLowerCase() === canonical ||
-                bundle.sku.toLowerCase() === preset.label.toLowerCase();
-              return (
+        <details className="syn-mobile-nav">
+          <summary className="syn-mobile-nav-summary syn-mono">
+            <span>
+              {mode === "recorded" ? "Recorded Replay" : "Live Monid"} · Cap $
+              {maxWorkflowUsd.toFixed(2)}
+            </span>
+            <span>Settings ▾</span>
+          </summary>
+          <div className="syn-mobile-nav-body">
+            <div className="syn-nav-row">
+              <span className="syn-nav-key">Transport</span>
+              <div className="syn-mode-inline" role="group" aria-label="Mobile Monid transport mode">
                 <button
-                  key={preset.slug}
                   type="button"
-                  className={`ay-preset-btn ${selected ? "is-selected" : ""}`}
+                  className={`syn-mode-link ${mode === "recorded" ? "is-active" : ""}`}
                   onClick={() => {
-                    const next = RECORDED_AUDITS[preset.slug];
-                    if (mode === "recorded" && next) {
-                      auditAbortRef.current?.abort();
-                      setLoadingSku(false);
-                      setSkuInput(next.sku);
-                      setErrorMsg("");
-                      streamNewBundle(next);
-                    } else {
-                      runAudit(next?.sku ?? preset.label, mode);
-                    }
+                    setMode("recorded");
+                    setErrorMsg("");
                   }}
                 >
-                  {preset.label}
+                  Recorded
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  className={`syn-mode-link ${mode === "live" ? "is-active" : ""}`}
+                  onClick={() => {
+                    setMode("live");
+                    setErrorMsg("");
+                  }}
+                >
+                  Live Monid
+                </button>
+              </div>
+            </div>
+            <div className="syn-nav-row">
+              <span className="syn-nav-key">Monid balance</span>
+              <button type="button" className="syn-nav-trigger syn-mono" onClick={openReceipts}>
+                <Wallet size={13} />
+                <span>
+                  {statusInfo.walletBalanceMicroUsd !== null
+                    ? `Wallet ${formatMicroUsd(statusInfo.walletBalanceMicroUsd)}`
+                    : "Zero-key replay"}
+                </span>
+              </button>
+            </div>
           </div>
-        </section>
+        </details>
+      </header>
 
+      <hr className="syn-rule-heavy" />
+
+      <main className="syn-main">
         {errorMsg && (
-          <div className="ay-error-banner" role="alert">
+          <div className="syn-error-banner" role="alert">
             <span>{errorMsg}</span>
-            <button type="button" className="ay-link-btn" onClick={() => setErrorMsg("")}>
+            <button type="button" className="syn-text-btn" onClick={() => setErrorMsg("")}>
               Dismiss
             </button>
           </div>
@@ -491,6 +509,13 @@ export default function HomePage() {
           value={{
             bundle,
             rivalBundle,
+            mode,
+            skuInput,
+            loadingSku,
+            onSkuInputChange: setSkuInput,
+            onSubmitSku: () => runAudit(skuInput, mode),
+            onSelectPreset: handleSelectPreset,
+            activePresetSlug,
             tcoState,
             updateTcoState,
             spareProbes,
@@ -504,83 +529,105 @@ export default function HomePage() {
             isWatched,
           }}
         >
-          <Renderer
-            library={library}
-            response={streamedProgram}
-            isStreaming={isStreaming}
-          />
+          <Renderer library={library} response={streamedProgram} isStreaming={isStreaming} />
         </WorkbenchContext.Provider>
 
         {watchlist.length > 0 && (
-          <section className="ay-watchlist" aria-label="Saved hardware watchlist">
-            <div className="ay-panel-head">
-              <div>
-                <h2 className="ay-section-h">Saved watchlist (re-check before checkout)</h2>
-                <p className="ay-section-sub">
-                  Stored locally in your browser. Reopen anytime to re-pull eBay resale and firmware
-                  drift.
-                </p>
-              </div>
-              <Bookmark size={16} />
-            </div>
-            <div className="ay-watchlist-row">
-              {watchlist.map((item) => (
-                <div key={item.sku} className="ay-watch-chip">
-                  <strong>{item.displayName}</strong>
-                  <span className="ay-mono">{formatCents(item.trueMonthlyCents, true)}/mo</span>
-                  <span className="ay-mono">{item.savedAt}</span>
-                  <button
-                    type="button"
-                    className="ay-link-btn"
-                    onClick={() => runAudit(item.sku, mode)}
-                  >
-                    Re-open
-                  </button>
+          <>
+            <hr className="syn-rule-heavy" />
+            <section className="syn-watchlist" aria-label="Saved hardware watchlist">
+              <div className="syn-watchlist-head">
+                <div className="syn-watchlist-title">
+                  <Bookmark size={16} />
+                  <h2>Saved watchlist</h2>
                 </div>
-              ))}
-            </div>
-          </section>
+                <p>Stored locally in your browser. Reopen anytime to check resale drift.</p>
+              </div>
+              <div className="syn-watchlist-grid">
+                {watchlist.map((item) => (
+                  <div key={item.sku} className="syn-watch-item">
+                    <strong>{item.displayName}</strong>
+                    <span className="syn-mono">{formatCents(item.trueMonthlyCents, true)}/mo</span>
+                    <span className="syn-mono syn-muted">{item.savedAt}</span>
+                    <button
+                      type="button"
+                      className="syn-text-btn"
+                      onClick={() => runAudit(item.sku, mode)}
+                    >
+                      Re-open
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </>
         )}
       </main>
 
-      <footer className="ay-footer">
-        <div>
-          Afteryear: hardware longevity workbench built with{" "}
-          <a href="https://www.openui.com" target="_blank" rel="noreferrer">
-            OpenUI Lang 1.0
-          </a>{" "}
-          and{" "}
-          <a href="https://monid.ai" target="_blank" rel="noreferrer">
-            Monid
-          </a>
-          .
+      {/* VERMILION BARCODE & 4-COLUMN RULE DIRECTORY FOOTER */}
+      <footer className="syn-footer">
+        <FooterVermilionBarcode />
+        <hr className="syn-rule-heavy" />
+        <div className="syn-footer-cols">
+          <div className="syn-footer-brand">
+            <div className="syn-wordmark syn-wordmark-sm syn-display">
+              <span>AFTER</span>
+              <span>YEAR</span>
+            </div>
+            <p className="syn-footer-note">Captured live via Monid on 2026-12-15.</p>
+          </div>
+
+          <div className="syn-footer-list">
+            <a href="https://www.openui.com" target="_blank" rel="noopener noreferrer">
+              OpenUI Lang 1.0
+            </a>
+            <a href="https://monid.ai" target="_blank" rel="noopener noreferrer">
+              Monid Data Routing
+            </a>
+            <a
+              href="https://github.com/itsolaph/afteryear"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Source on GitHub
+            </a>
+          </div>
+
+          <div className="syn-footer-list">
+            <button type="button" onClick={openReceipts}>
+              Monid Run Receipts
+            </button>
+            <button type="button" onClick={openProgram}>
+              OpenUI Source Inspector
+            </button>
+            <button type="button" onClick={() => handleSelectPreset("sony-wh-1000xm5", "Sony WH-1000XM5")}>
+              Reset Default Dossier
+            </button>
+          </div>
+
+          <div className="syn-footer-meta">
+            <p>Deterministic integer-cents TCO math with zero LLM calls on slider moves.</p>
+            <p className="syn-mono">MIT License / OpenUI + Monid</p>
+          </div>
         </div>
-        <div className="ay-footer-links">
-          <span>Recorded fixtures captured live via Monid on 2026-12-15</span>
-          <button type="button" className="ay-link-btn" onClick={openReceipts}>
-            Monid receipts
-          </button>
-          <button type="button" className="ay-link-btn" onClick={openProgram}>
-            OpenUI source
-          </button>
-        </div>
+        <hr className="syn-rule-heavy" />
       </footer>
 
       {/* Native HTML <dialog> — Monid Discovery, Route Policy & Run Receipt Drawer */}
       <dialog
         ref={receiptsDialogRef}
-        className="ay-dialog"
+        className="syn-dialog"
         autoFocus
         aria-label="Monid run receipts"
         onClick={(e) => {
           if (e.target === e.currentTarget) e.currentTarget.close();
         }}
       >
-        <div className="ay-dialog-head">
+        <div className="syn-dialog-head">
           <h2>Monid Discovery, Route Policy & Run Receipts</h2>
           <button
             type="button"
-            className="ay-tool-btn"
+            className="syn-action-outline"
             aria-label="Close receipts drawer"
             onClick={() => receiptsDialogRef.current?.close()}
           >
@@ -588,11 +635,11 @@ export default function HomePage() {
             <span>Close</span>
           </button>
         </div>
-        <div className="ay-dialog-body">
-          <div className="ay-budget-grid">
-            <div className="ay-kpi-cell">
-              <span className="ay-kpi-label">Workflow cap</span>
-              <strong className="ay-mono">
+        <div className="syn-dialog-body">
+          <div className="syn-budget-grid">
+            <div className="syn-budget-cell">
+              <span className="syn-metric-label">Workflow cap</span>
+              <strong className="syn-mono">
                 {formatMicroUsd(
                   bundle.mode === "live"
                     ? bundle.workflowCapMicroUsd
@@ -600,46 +647,49 @@ export default function HomePage() {
                 )}
               </strong>
             </div>
-            <div className="ay-kpi-cell">
-              <span className="ay-kpi-label">
+            <div className="syn-budget-cell">
+              <span className="syn-metric-label">
                 {bundle.mode === "live" ? "Actual live spend" : "Recorded historical spend"}
               </span>
-              <strong className="ay-mono ay-text-good">{formatMicroUsd(activeTotalMicroUsd)}</strong>
+              <strong className="syn-mono syn-text-good">
+                {formatMicroUsd(activeTotalMicroUsd)}
+              </strong>
             </div>
-            <div className="ay-kpi-cell">
-              <span className="ay-kpi-label">Transport mode</span>
-              <strong className="ay-mono">
-                {bundle.mode === "live" ? "LIVE API" : "RECORDED REPLAY"}
+            <div className="syn-budget-cell">
+              <span className="syn-metric-label">Transport mode</span>
+              <strong className="syn-mono">
+                {bundle.mode === "live" ? "Live API" : "Recorded Replay"}
               </strong>
             </div>
           </div>
 
           <div>
-            <h3 className="ay-section-h">Runtime discover & route selection</h3>
-            <p className="ay-section-sub">
+            <h3 className="syn-pane-h">Runtime discover & route selection</h3>
+            <p className="syn-pane-sub">
               Monid /v1/discover & /v1/inspect health, uptime, and per-call pricing evaluated before
               running.
             </p>
           </div>
+
           {bundle.discoveryPlan.map((plan) => (
-            <div key={plan.silo} className="ay-route-block">
+            <div key={plan.silo} className="syn-route-block">
               <strong>
                 {plan.label}: query “{plan.query}”
               </strong>
               {plan.candidates.map((cand, idx) => (
                 <div
                   key={`${cand.provider}-${cand.endpoint}-${cand.route ?? idx}`}
-                  className={`ay-route-item ay-mono ${cand.selected ? "is-selected" : ""}`}
+                  className={`syn-route-item syn-mono ${cand.selected ? "is-selected" : ""}`}
                 >
                   <span>
                     {cand.provider} {cand.endpoint}
                     {cand.route ? ` [route:${cand.route}]` : ""}
                   </span>
-                  <span className="ay-route-meta">
+                  <span className="syn-route-meta">
                     <span>{formatMicroUsd(cand.estimatedMicroUsd)}</span>
                     {cand.uptimePct !== undefined && <span>{cand.uptimePct}% uptime</span>}
                     {cand.selected ? (
-                      <span className="ay-route-selected">Selected</span>
+                      <span className="syn-route-selected">Selected</span>
                     ) : cand.skipReason ? (
                       <span>{cand.skipReason}</span>
                     ) : null}
@@ -650,10 +700,10 @@ export default function HomePage() {
           ))}
 
           <div>
-            <h3 className="ay-section-h">Executed run ledger</h3>
+            <h3 className="syn-pane-h">Executed run ledger</h3>
           </div>
-          <div className="ay-table-wrap">
-            <table className="ay-compare-table">
+          <div className="syn-table-wrap">
+            <table className="syn-compare-table">
               <thead>
                 <tr>
                   <th>Silo</th>
@@ -664,17 +714,17 @@ export default function HomePage() {
                   <th>Notes</th>
                 </tr>
               </thead>
-              <tbody className="ay-mono">
+              <tbody className="syn-mono">
                 {[...bundle.receipts, ...(rivalBundle?.receipts ?? [])].map((r, i) => (
                   <tr key={`${r.runId}-${i}`}>
-                    <td className="ay-sans">{r.silo}</td>
+                    <td className="syn-sans">{r.silo}</td>
                     <td>
                       {r.provider} {r.endpoint}
                     </td>
                     <td>{r.runId}</td>
                     <td>{formatMicroUsd(r.actualMicroUsd)}</td>
                     <td>{r.latencyMs}ms</td>
-                    <td className="ay-sans">
+                    <td className="syn-sans">
                       {r.fallbackFrom
                         ? `Failover from ${r.fallbackFrom}`
                         : `${r.resultCount} items (${r.status})`}
@@ -690,19 +740,19 @@ export default function HomePage() {
       {/* Native HTML <dialog> — OpenUI Lang 1.0 Program Inspector */}
       <dialog
         ref={programDialogRef}
-        className="ay-dialog"
+        className="syn-dialog"
         autoFocus
         aria-label="OpenUI Lang program"
         onClick={(e) => {
           if (e.target === e.currentTarget) e.currentTarget.close();
         }}
       >
-        <div className="ay-dialog-head">
+        <div className="syn-dialog-head">
           <h2>OpenUI Lang 1.0 Program</h2>
-          <div className="ay-sheet-actions">
+          <div className="syn-subhero-actions">
             <button
               type="button"
-              className="ay-tool-btn"
+              className="syn-action-outline"
               onClick={() => {
                 navigator.clipboard?.writeText(bundle.program).catch(() => {});
                 setCopiedProgram(true);
@@ -714,7 +764,7 @@ export default function HomePage() {
             </button>
             <button
               type="button"
-              className="ay-tool-btn"
+              className="syn-action-outline"
               aria-label="Close OpenUI inspector"
               onClick={() => programDialogRef.current?.close()}
             >
@@ -723,14 +773,15 @@ export default function HomePage() {
             </button>
           </div>
         </div>
-        <div className="ay-dialog-body">
-          <p className="ay-section-sub">
+        <div className="syn-dialog-body">
+          <p className="syn-pane-sub">
             Exact positional OpenUI Lang 1.0 document streamed into{" "}
-            <span className="ay-mono">@openuidev/react-lang</span> Renderer for {bundle.displayName}.
+            <span className="syn-mono">@openuidev/react-lang</span> Renderer for{" "}
+            {bundle.displayName}.
           </p>
-          <pre className="ay-code-block">{bundle.program}</pre>
+          <pre className="syn-code-block">{bundle.program}</pre>
         </div>
       </dialog>
-    </>
+    </div>
   );
 }

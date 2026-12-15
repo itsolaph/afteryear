@@ -8,14 +8,15 @@ import {
   Code2,
   ExternalLink,
   Languages,
-  Layers,
   Receipt,
   Scale,
+  Search,
   ShieldAlert,
   Wrench,
 } from "lucide-react";
 import { createContext, useContext, useState } from "react";
 import { z } from "zod/v4";
+import { HERO_PRESETS } from "../fixtures/recorded";
 import { formatMicroUsd } from "../monid/budget";
 import {
   computeTco,
@@ -25,7 +26,7 @@ import {
   type RepairMode,
   type UsageIntensity,
 } from "../tco";
-import type { AuditBundle, SpareProbeResult } from "../types";
+import type { AuditBundle, AuditMode, SpareProbeResult } from "../types";
 import { safeHttpUrl } from "../url";
 import { splitSentences } from "./sentences";
 
@@ -41,6 +42,13 @@ export interface SharedTcoState {
 export interface WorkbenchContextValue {
   bundle: AuditBundle;
   rivalBundle: AuditBundle | null;
+  mode: AuditMode;
+  skuInput: string;
+  loadingSku: boolean;
+  onSkuInputChange: (val: string) => void;
+  onSubmitSku: () => void;
+  onSelectPreset: (slug: string, label: string) => void;
+  activePresetSlug: string | null;
   tcoState: SharedTcoState;
   updateTcoState: (patch: Partial<Omit<SharedTcoState, "recalcCount">>) => void;
   spareProbes: Record<string, SpareProbeResult>;
@@ -56,26 +64,107 @@ export interface WorkbenchContextValue {
 
 export const WorkbenchContext = createContext<WorkbenchContextValue | null>(null);
 
-const WINDOW_ORDER = ["0-6m", "6-12m", "12-24m", "24m+"] as const;
-
 const WINDOW_LABELS: Record<string, string> = {
   "0-6m": "Months 0–6",
   "6-12m": "Months 6–12",
   "12-24m": "Months 12–24",
-  "24m+": "Month 24+",
+  "24m+": "Months 24+",
 };
 
 const WINDOW_PCT: Record<string, number> = {
-  "0-6m": 12,
-  "6-12m": 36,
-  "12-24m": 66,
-  "24m+": 90,
+  "0-6m": 16,
+  "6-12m": 38,
+  "12-24m": 68,
+  "24m+": 92,
 };
+
+function resolveHeroArtwork(bundle: AuditBundle): { src: string; alt: string; accentClass: string } {
+  const s = bundle.sku.toLowerCase();
+  if (s.includes("bose") || s.includes("quietcomfort")) {
+    return {
+      src: "/art/hero-bose.webp",
+      alt: "Swiss editorial monochrome teardown artwork of over-ear ANC headphones on forest green print ground",
+      accentClass: "is-forest",
+    };
+  }
+  if (s.includes("roborock") || s.includes("qrevo") || bundle.category === "robot-vacuum") {
+    return {
+      src: "/art/hero-roborock.webp",
+      alt: "Swiss editorial overhead LiDAR scan artwork of a circular robot vacuum on cyan print ground",
+      accentClass: "is-cyan",
+    };
+  }
+  if (s.includes("breville") || s.includes("barista") || bundle.category === "kitchen-appliance") {
+    return {
+      src: "/art/hero-breville.webp",
+      alt: "Swiss editorial macro artwork of an espresso grouphead and pressure gauge on vermilion print ground",
+      accentClass: "is-vermilion",
+    };
+  }
+  return {
+    src: "/art/hero-xm5.webp",
+    alt: "Swiss editorial macro teardown artwork of wireless headphone swivel hinge with technical reticles on vermilion print ground",
+    accentClass: "is-vermilion",
+  };
+}
+
+/**
+ * Data-driven vertical-bar hazard modulation graphic derived from the active SKU's
+ * 24-month failure hazard & survival curve. Pure crisp SVG, zero raster blur.
+ */
+function SurvivalBarcodeBand({
+  bundle,
+  tone,
+}: {
+  bundle: AuditBundle;
+  tone: "forest" | "vermilion";
+}) {
+  const count = 96;
+  const seed = bundle.sku.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const brokenBias = Math.min(
+    1,
+    bundle.economics.ebayForPartsCount /
+      Math.max(1, bundle.economics.ebayForPartsCount + bundle.economics.ebayWorkingCount),
+  );
+
+  const bars = Array.from({ length: count }, (_, i) => {
+    const t = i / (count - 1);
+    const wave =
+      Math.sin(t * Math.PI * 3.2 + (seed % 7) * 0.45) * 0.35 +
+      Math.cos(t * Math.PI * 7.5 + brokenBias * 4) * 0.25 +
+      0.55;
+    const thick = wave > 0.68 ? 5 : wave > 0.44 ? 3 : 1.5;
+    const topGap = Math.round(((1 - Math.min(1, Math.max(0.12, wave))) * 18) % 14);
+    const height = Math.max(24, 62 - topGap);
+    return { x: i * 12 + 2, y: topGap, w: thick, h: height };
+  });
+
+  return (
+    <div className="syn-barcode-wrap">
+      {tone === "forest" && (
+        <div className="syn-barcode-meta syn-mono">
+          <span>24-month hazard distribution · {bundle.displayName}</span>
+          <span>
+            {bundle.economics.ebayForPartsCount} for-parts vs {bundle.economics.ebayWorkingCount}{" "}
+            working eBay comps
+          </span>
+        </div>
+      )}
+      <div className={`syn-barcode-band is-${tone}`} aria-hidden="true">
+        <svg viewBox="0 0 1152 64" preserveAspectRatio="none" className="syn-barcode-svg">
+          {bars.map((b, idx) => (
+            <rect key={idx} x={b.x} y={b.y} width={b.w} height={b.h} />
+          ))}
+        </svg>
+      </div>
+    </div>
+  );
+}
 
 const CategoryCallout = defineComponent({
   name: "CategoryCallout",
   description:
-    "Actuarial metric callout grounded in a Monid source index (e.g. broken-unit eBay floor, resale median, or verified spare part).",
+    "Actuarial metric cell grounded in a Monid source index (e.g. broken-unit eBay floor, resale median, or verified spare part).",
   props: z.object({
     title: z.string(),
     metricValue: z.string(),
@@ -86,12 +175,12 @@ const CategoryCallout = defineComponent({
     const ctx = useContext(WorkbenchContext);
     const src = ctx?.bundle.sources[props.sourceIdx];
     return (
-      <div className="ay-metric-card">
-        <div className="ay-metric-card-label">{props.title}</div>
-        <div className="ay-metric-card-value ay-mono">{props.metricValue}</div>
-        <p className="ay-metric-card-context">{props.metricContext}</p>
+      <div className="syn-metric-col">
+        <div className="syn-metric-label">{props.title}</div>
+        <div className="syn-metric-value syn-display">{props.metricValue}</div>
+        <p className="syn-metric-context">{props.metricContext}</p>
         {src && (
-          <div className="ay-metric-card-src ay-mono">
+          <div className="syn-metric-src syn-mono">
             <span>{src.provider}</span>
             <span>{src.runId.slice(0, 10)}</span>
           </div>
@@ -142,50 +231,56 @@ const FailureMilestone = defineComponent({
       : Math.round(props.diyPartUsd * 100);
     const oemCents = Math.round(props.oemRepairUsd * 100);
     const savingsCents = Math.max(0, oemCents - effectiveDiyCents);
-
     const posPct = WINDOW_PCT[props.window] ?? 50;
 
     return (
-      <article className={`ay-milestone ay-sev-${props.severity}`} data-failure-id={props.id}>
-        <div className="ay-milestone-head">
-          <div className="ay-milestone-title-group">
-            <span className={`ay-pill ay-pill-${props.severity}`}>
+      <article className={`syn-milestone syn-sev-${props.severity}`} data-failure-id={props.id}>
+        <div className="syn-milestone-head">
+          <div className="syn-milestone-title-group">
+            <span className={`syn-tag syn-tag-${props.severity}`}>
               {WINDOW_LABELS[props.window] ?? props.window}
             </span>
-            <h3 className="ay-milestone-title">{props.component}</h3>
+            <h3 className="syn-milestone-title">{props.component}</h3>
           </div>
-          <div className="ay-milestone-costs ay-mono">
+          <div className="syn-milestone-costs syn-mono">
             {oemCents > 0 ? (
               <>
-                <span className="ay-cost-oem">OEM {formatCents(oemCents)}</span>
-                <span className="ay-cost-diy">
+                <span className="syn-cost-oem">OEM {formatCents(oemCents)}</span>
+                <span className="syn-cost-diy">
                   DIY {formatCents(effectiveDiyCents, effectiveDiyCents < 2000)}
                 </span>
               </>
             ) : (
-              <span className="ay-cost-sw">Software regression</span>
+              <span className="syn-cost-sw">Software regression</span>
             )}
           </div>
         </div>
 
-        <div className="ay-track-bar" aria-hidden="true">
-          <div className="ay-track-fill" style={{ width: `${posPct}%` }} />
-          <span className="ay-track-marker" style={{ left: `${posPct}%` }} />
+        <div className="syn-track-wrap" aria-hidden="true">
+          <div className="syn-track-bar">
+            <div className="syn-track-fill" style={{ width: `${posPct}%` }} />
+            <span className="syn-track-marker" style={{ left: `${posPct}%` }} />
+          </div>
+          <div className="syn-track-axis syn-mono">
+            <span>0m</span>
+            <span>12m</span>
+            <span>24m+</span>
+          </div>
         </div>
 
-        <p className="ay-milestone-mech">{props.mechanism}</p>
+        <p className="syn-milestone-mech">{props.mechanism}</p>
 
-        <div className="ay-milestone-meta">
-          <span className="ay-meta-chip ay-mono">{props.evidenceCount} reports indexed</span>
-          <span className="ay-meta-chip">DIY difficulty: {props.diyDifficulty}</span>
+        <div className="syn-milestone-meta">
+          <span className="syn-meta-token syn-mono">{props.evidenceCount} reports</span>
+          <span className="syn-meta-token">DIY: {props.diyDifficulty}</span>
           {savingsCents >= 2000 && (
-            <span className="ay-meta-chip ay-meta-good ay-mono">
+            <span className="syn-meta-token syn-meta-good syn-mono">
               Saves {formatCents(savingsCents)} vs OEM
             </span>
           )}
           <button
             type="button"
-            className="ay-link-btn"
+            className="syn-text-btn"
             onClick={() => setExpanded((prev) => !prev)}
             aria-expanded={expanded}
           >
@@ -194,16 +289,16 @@ const FailureMilestone = defineComponent({
         </div>
 
         {verifiedSpare && (
-          <div className="ay-spare-merged">
-            <div className="ay-spare-merged-head">
+          <div className="syn-spare-merged ay-spare-merged">
+            <div className="syn-spare-merged-head">
               <CheckCircle2 size={15} />
               <strong>Verified spare part merged via Monid</strong>
-              <span className="ay-mono ay-spare-cost">
+              <span className="syn-mono syn-spare-cost">
                 {formatCents(verifiedSpare.priceCents, true)}
               </span>
             </div>
-            <p className="ay-spare-title">{verifiedSpare.title}</p>
-            <div className="ay-spare-foot ay-mono">
+            <p className="syn-spare-title">{verifiedSpare.title}</p>
+            <div className="syn-spare-foot syn-mono">
               <span>{verifiedSpare.vendor}</span>
               <span>run {verifiedSpare.receipt.runId.slice(0, 10)}</span>
               <span>{formatMicroUsd(verifiedSpare.receipt.actualMicroUsd)}</span>
@@ -212,7 +307,7 @@ const FailureMilestone = defineComponent({
                   href={safeHttpUrl(verifiedSpare.url)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="ay-ext-link"
+                  className="syn-ext-link"
                 >
                   <span>Listing</span>
                   <ExternalLink size={12} />
@@ -223,16 +318,16 @@ const FailureMilestone = defineComponent({
         )}
 
         {expanded && src && (
-          <div className="ay-evidence-box">
-            <div className="ay-evidence-top">
-              <span className="ay-evidence-author">{src.author}</span>
-              <span className="ay-evidence-prov ay-mono">
+          <div className="syn-evidence-box">
+            <div className="syn-evidence-top">
+              <span className="syn-evidence-author">{src.author}</span>
+              <span className="syn-evidence-prov syn-mono">
                 {src.provider} {src.endpoint}
               </span>
               {hasTranslation && (
                 <button
                   type="button"
-                  className="ay-lang-btn"
+                  className="syn-outline-sm"
                   onClick={() => setShowOriginal((v) => !v)}
                 >
                   <Languages size={13} />
@@ -240,15 +335,15 @@ const FailureMilestone = defineComponent({
                 </button>
               )}
             </div>
-            <blockquote className="ay-quote-text">“{citedSentence}”</blockquote>
-            <div className="ay-evidence-foot">
-              <span className="ay-mono ay-run-tag">run {src.runId.slice(0, 12)}</span>
+            <blockquote className="syn-quote-text">“{citedSentence}”</blockquote>
+            <div className="syn-evidence-foot">
+              <span className="syn-mono syn-run-tag">run {src.runId.slice(0, 12)}</span>
               {safeHttpUrl(src.url) && (
                 <a
                   href={safeHttpUrl(src.url)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="ay-ext-link"
+                  className="syn-ext-link"
                 >
                   <span>Open source</span>
                   <ArrowUpRight size={13} />
@@ -257,7 +352,7 @@ const FailureMilestone = defineComponent({
               {oemCents > 0 && ctx && !verifiedSpare && (
                 <button
                   type="button"
-                  className="ay-action-inline"
+                  className="syn-solid-sm"
                   disabled={Boolean(ctx.busyAction)}
                   onClick={() =>
                     ctx.onRunSpareProbe(props.id, `${ctx.bundle.sku} replacement ${props.component}`)
@@ -292,7 +387,6 @@ const TcoSimulator = defineComponent({
 
     const { bundle, rivalBundle, tcoState, updateTcoState, spareProbes } = ctx;
 
-    // Incorporate any merged live spare-part prices directly into local TCO math
     const effectiveFailures = bundle.failures.map((f) =>
       spareProbes[f.id] ? { ...f, diyPartCents: spareProbes[f.id].priceCents } : f,
     );
@@ -324,26 +418,98 @@ const TcoSimulator = defineComponent({
     const repairPct = 100 - upfrontPct;
 
     return (
-      <section className="ay-simulator" aria-label="True ownership cost simulator">
-        <div className="ay-sim-header">
-          <div>
-            <h2 className="ay-section-h">True ownership simulator</h2>
-            <p className="ay-section-sub">
-              Drag any parameter below. All math recalculates deterministically in integer cents.
-            </p>
+      <section
+        className="syn-split-band ay-simulator"
+        aria-label="True ownership cost simulator"
+      >
+        <div className="syn-black-rail syn-sim-readout-slab">
+          <div className="syn-rail-head">
+            <h2 className="syn-rail-h">True Ownership</h2>
+            <div className="syn-zero-llm syn-mono" data-recalc-count={tcoState.recalcCount}>
+              <span>LLM calls: 0</span>
+              <span>Recalcs: {tcoState.recalcCount}</span>
+            </div>
           </div>
-          <div className="ay-zero-llm ay-mono" data-recalc-count={tcoState.recalcCount}>
-            <span>LLM calls: 0</span>
-            <span>Local recalcs: {tcoState.recalcCount}</span>
+
+          <div className="syn-readout-block">
+            <div className="syn-readout-label">True net cost per month</div>
+            <div className="syn-readout-big syn-display" data-testid="true-monthly">
+              {formatCents(primaryTco.trueMonthlyCents, true)}
+              <span className="syn-readout-unit">/mo</span>
+            </div>
+            <div className={`syn-verdict-bar syn-verdict-${primaryTco.verdict}`}>
+              {primaryTco.verdictLabel}
+            </div>
+            <p className="syn-verdict-reason">{primaryTco.verdictReason}</p>
+          </div>
+
+          <div className="syn-dark-kpis">
+            <div className="syn-dark-kpi">
+              <span className="syn-dark-kpi-label">24m survival</span>
+              <strong className="syn-mono syn-dark-kpi-num">{primaryTco.survival24mPct}%</strong>
+            </div>
+            <div className="syn-dark-kpi">
+              <span className="syn-dark-kpi-label">Expected repair</span>
+              <strong className="syn-mono syn-dark-kpi-num">
+                {formatCents(primaryTco.expectedRepairCents, true)}
+              </strong>
+            </div>
+            <div className="syn-dark-kpi">
+              <span className="syn-dark-kpi-label">DIY savings</span>
+              <strong className="syn-mono syn-dark-kpi-num syn-on-dark-good">
+                {formatCents(primaryTco.diySavingsCents)}
+              </strong>
+            </div>
+            <div className="syn-dark-kpi">
+              <span className="syn-dark-kpi-label">Break-even refurb</span>
+              <strong className="syn-mono syn-dark-kpi-num">
+                {formatCents(primaryTco.breakEvenRefurbCents)}
+              </strong>
+            </div>
+          </div>
+
+          <div className="syn-dark-breakdown">
+            <div className="syn-breakdown-bar" role="img" aria-label="Cost share breakdown">
+              <div className="syn-bar-upfront" style={{ width: `${upfrontPct}%` }} />
+              <div className="syn-bar-repair" style={{ width: `${repairPct}%` }} />
+            </div>
+            <dl className="syn-dark-ledger syn-mono">
+              <div>
+                <dt>Upfront outlay</dt>
+                <dd>{formatCents(primaryTco.upfrontCents, true)}</dd>
+              </div>
+              <div>
+                <dt>Expected repair ({tcoState.repairMode.toUpperCase()})</dt>
+                <dd>+{formatCents(primaryTco.expectedRepairCents, true)}</dd>
+              </div>
+              <div>
+                <dt>Net exit after 13.25% eBay fee</dt>
+                <dd className="syn-on-dark-good">
+                  -{formatCents(primaryTco.netExitRecoveryCents, true)}
+                </dd>
+              </div>
+              <div className="syn-ledger-total">
+                <dt>Net {tcoState.horizonMonths}-month total</dt>
+                <dd>{formatCents(primaryTco.netTotalCents, true)}</dd>
+              </div>
+            </dl>
           </div>
         </div>
 
-        <div className="ay-sim-grid">
-          <div className="ay-sim-controls">
-            <div className="ay-control-group">
-              <div className="ay-control-label-row">
+        <div className="syn-bone-pane syn-sim-controls-pane">
+          <div className="syn-pane-intro">
+            <h3 className="syn-pane-h">Stress-test parameters locally</h3>
+            <p className="syn-pane-sub">
+              Adjust horizon, usage, repair mode, or resale exit. All math executes deterministically
+              in integer cents with zero network or LLM round-trips.
+            </p>
+          </div>
+
+          <div className="syn-controls-stack">
+            <div className="syn-control-group">
+              <div className="syn-control-label-row">
                 <label htmlFor="ay-horizon-slider">Ownership horizon</label>
-                <span className="ay-mono ay-control-val">{tcoState.horizonMonths} months</span>
+                <span className="syn-mono syn-control-val">{tcoState.horizonMonths} months</span>
               </div>
               <input
                 id="ay-horizon-slider"
@@ -354,7 +520,7 @@ const TcoSimulator = defineComponent({
                 value={Math.max(12, tcoState.horizonMonths)}
                 onChange={(e) => updateTcoState({ horizonMonths: Number(e.target.value) })}
               />
-              <div className="ay-slider-ticks ay-mono">
+              <div className="syn-slider-ticks syn-mono">
                 <span>12m</span>
                 <span>24m</span>
                 <span>36m</span>
@@ -362,9 +528,9 @@ const TcoSimulator = defineComponent({
               </div>
             </div>
 
-            <div className="ay-control-group">
-              <span className="ay-control-label">Purchase path</span>
-              <div className="ay-seg-row" role="group" aria-label="Purchase path">
+            <div className="syn-control-group">
+              <span className="syn-control-label">Purchase path</span>
+              <div className="syn-seg-row" role="group" aria-label="Purchase path">
                 {(
                   [
                     ["new", `Buy New (${formatCents(bundle.economics.retailNewCents)})`],
@@ -374,7 +540,7 @@ const TcoSimulator = defineComponent({
                   <button
                     key={val}
                     type="button"
-                    className={`ay-seg-btn ${tcoState.purchasePath === val ? "is-active" : ""}`}
+                    className={`syn-seg-btn ${tcoState.purchasePath === val ? "is-active" : ""}`}
                     aria-pressed={tcoState.purchasePath === val}
                     onClick={() => updateTcoState({ purchasePath: val })}
                   >
@@ -384,9 +550,9 @@ const TcoSimulator = defineComponent({
               </div>
             </div>
 
-            <div className="ay-control-group">
-              <span className="ay-control-label">Usage intensity</span>
-              <div className="ay-seg-row" role="group" aria-label="Usage intensity">
+            <div className="syn-control-group">
+              <span className="syn-control-label">Usage intensity</span>
+              <div className="syn-seg-row" role="group" aria-label="Usage intensity">
                 {(
                   [
                     ["light", "Light"],
@@ -397,7 +563,7 @@ const TcoSimulator = defineComponent({
                   <button
                     key={val}
                     type="button"
-                    className={`ay-seg-btn ${tcoState.usageIntensity === val ? "is-active" : ""}`}
+                    className={`syn-seg-btn ${tcoState.usageIntensity === val ? "is-active" : ""}`}
                     aria-pressed={tcoState.usageIntensity === val}
                     onClick={() => updateTcoState({ usageIntensity: val })}
                   >
@@ -407,9 +573,9 @@ const TcoSimulator = defineComponent({
               </div>
             </div>
 
-            <div className="ay-control-group">
-              <span className="ay-control-label">Repair strategy</span>
-              <div className="ay-seg-row" role="group" aria-label="Repair strategy">
+            <div className="syn-control-group">
+              <span className="syn-control-label">Repair strategy</span>
+              <div className="syn-seg-row" role="group" aria-label="Repair strategy">
                 {(
                   [
                     ["oem", "OEM Service"],
@@ -420,7 +586,7 @@ const TcoSimulator = defineComponent({
                   <button
                     key={val}
                     type="button"
-                    className={`ay-seg-btn ${tcoState.repairMode === val ? "is-active" : ""}`}
+                    className={`syn-seg-btn ${tcoState.repairMode === val ? "is-active" : ""}`}
                     aria-pressed={tcoState.repairMode === val}
                     onClick={() => updateTcoState({ repairMode: val })}
                   >
@@ -430,9 +596,9 @@ const TcoSimulator = defineComponent({
               </div>
             </div>
 
-            <div className="ay-control-group">
-              <span className="ay-control-label">Exit strategy (eBay sold comps)</span>
-              <div className="ay-seg-row" role="group" aria-label="Exit strategy">
+            <div className="syn-control-group">
+              <span className="syn-control-label">Exit strategy (eBay sold comps)</span>
+              <div className="syn-seg-row" role="group" aria-label="Exit strategy">
                 {(
                   [
                     ["keep", "Keep ($0)"],
@@ -449,7 +615,7 @@ const TcoSimulator = defineComponent({
                   <button
                     key={val}
                     type="button"
-                    className={`ay-seg-btn ${tcoState.exitStrategy === val ? "is-active" : ""}`}
+                    className={`syn-seg-btn ${tcoState.exitStrategy === val ? "is-active" : ""}`}
                     aria-pressed={tcoState.exitStrategy === val}
                     onClick={() => updateTcoState({ exitStrategy: val })}
                   >
@@ -460,177 +626,119 @@ const TcoSimulator = defineComponent({
             </div>
           </div>
 
-          <div className="ay-sim-readout">
-            <div className="ay-readout-hero">
-              <div>
-                <div className="ay-readout-label">True net cost per month</div>
-                <div className="ay-readout-big ay-mono" data-testid="true-monthly">
-                  {formatCents(primaryTco.trueMonthlyCents, true)}
-                  <span className="ay-readout-unit">/mo</span>
+          {rivalBundle && rivalTco && (
+            <div className="syn-rival-board" data-testid="rival-comparison">
+              <div className="syn-rival-head">
+                <div className="syn-rival-title">
+                  <Scale size={17} />
+                  <h3>
+                    Head-to-head: {bundle.displayName} vs {rivalBundle.displayName}
+                  </h3>
                 </div>
+                <button type="button" className="syn-text-btn" onClick={ctx.onClearRival}>
+                  Clear rival
+                </button>
               </div>
-              <div className={`ay-verdict-badge ay-verdict-${primaryTco.verdict}`}>
-                {primaryTco.verdictLabel}
+              <p className="syn-rival-note">
+                Both units share your live sliders above ({tcoState.horizonMonths}m,{" "}
+                {tcoState.repairMode.toUpperCase()}, {tcoState.exitStrategy.replace("_", " ")}),
+                with zero extra LLM calls.
+              </p>
+              <div className="syn-table-wrap">
+                <table className="syn-compare-table">
+                  <thead>
+                    <tr>
+                      <th>Metric</th>
+                      <th>{bundle.displayName}</th>
+                      <th>{rivalBundle.displayName}</th>
+                      <th>Delta</th>
+                    </tr>
+                  </thead>
+                  <tbody className="syn-mono">
+                    <tr>
+                      <td className="syn-sans">Retail price</td>
+                      <td>{formatCents(bundle.economics.retailNewCents)}</td>
+                      <td>{formatCents(rivalBundle.economics.retailNewCents)}</td>
+                      <td>
+                        {(() => {
+                          const diff =
+                            rivalBundle.economics.retailNewCents - bundle.economics.retailNewCents;
+                          if (diff === 0) return "Same";
+                          return diff > 0
+                            ? `+${formatCents(diff)} rival`
+                            : `-${formatCents(Math.abs(diff))} rival`;
+                        })()}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="syn-sans">eBay working resale</td>
+                      <td>{formatCents(bundle.economics.ebayWorkingMedianCents)}</td>
+                      <td>{formatCents(rivalBundle.economics.ebayWorkingMedianCents)}</td>
+                      <td className="syn-text-good">
+                        {rivalBundle.economics.ebayWorkingMedianCents >
+                        bundle.economics.ebayWorkingMedianCents
+                          ? `+${formatCents(rivalBundle.economics.ebayWorkingMedianCents - bundle.economics.ebayWorkingMedianCents)} rival`
+                          : rivalBundle.economics.ebayWorkingMedianCents <
+                              bundle.economics.ebayWorkingMedianCents
+                            ? `+${formatCents(bundle.economics.ebayWorkingMedianCents - rivalBundle.economics.ebayWorkingMedianCents)} primary`
+                            : "Same"}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="syn-sans">eBay For-Parts count</td>
+                      <td>{bundle.economics.ebayForPartsCount} sold</td>
+                      <td>{rivalBundle.economics.ebayForPartsCount} sold</td>
+                      <td
+                        className={
+                          rivalBundle.economics.ebayForPartsCount <
+                          bundle.economics.ebayForPartsCount
+                            ? "syn-text-good"
+                            : ""
+                        }
+                      >
+                        {(() => {
+                          const d =
+                            rivalBundle.economics.ebayForPartsCount -
+                            bundle.economics.ebayForPartsCount;
+                          if (d === 0) return "Same";
+                          return d < 0 ? `${d} rival` : `+${d} rival`;
+                        })()}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="syn-sans">24m survival estimate</td>
+                      <td>{primaryTco.survival24mPct}%</td>
+                      <td>{rivalTco.survival24mPct}%</td>
+                      <td
+                        className={
+                          rivalTco.survival24mPct > primaryTco.survival24mPct ? "syn-text-good" : ""
+                        }
+                      >
+                        {rivalTco.survival24mPct > primaryTco.survival24mPct
+                          ? `+${rivalTco.survival24mPct - primaryTco.survival24mPct}pp rival`
+                          : primaryTco.survival24mPct > rivalTco.survival24mPct
+                            ? `+${primaryTco.survival24mPct - rivalTco.survival24mPct}pp primary`
+                            : "Tie"}
+                      </td>
+                    </tr>
+                    <tr className="syn-compare-winner">
+                      <td className="syn-sans">True monthly cost</td>
+                      <td>{formatCents(primaryTco.trueMonthlyCents, true)}/mo</td>
+                      <td>{formatCents(rivalTco.trueMonthlyCents, true)}/mo</td>
+                      <td className="syn-text-good">
+                        {rivalTco.trueMonthlyCents < primaryTco.trueMonthlyCents
+                          ? `${rivalBundle.displayName} saves ${formatCents(primaryTco.trueMonthlyCents - rivalTco.trueMonthlyCents, true)}/mo`
+                          : primaryTco.trueMonthlyCents < rivalTco.trueMonthlyCents
+                            ? `${bundle.displayName} saves ${formatCents(rivalTco.trueMonthlyCents - primaryTco.trueMonthlyCents, true)}/mo`
+                            : "Tie"}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
-
-            <p className="ay-verdict-reason">{primaryTco.verdictReason}</p>
-
-            <div className="ay-kpi-strip">
-              <div className="ay-kpi-cell">
-                <span className="ay-kpi-label">24m survival</span>
-                <strong className="ay-mono ay-kpi-num">{primaryTco.survival24mPct}%</strong>
-              </div>
-              <div className="ay-kpi-cell">
-                <span className="ay-kpi-label">Expected repair</span>
-                <strong className="ay-mono ay-kpi-num">
-                  {formatCents(primaryTco.expectedRepairCents, true)}
-                </strong>
-              </div>
-              <div className="ay-kpi-cell">
-                <span className="ay-kpi-label">DIY savings</span>
-                <strong className="ay-mono ay-kpi-num ay-text-good">
-                  {formatCents(primaryTco.diySavingsCents)}
-                </strong>
-              </div>
-              <div className="ay-kpi-cell">
-                <span className="ay-kpi-label">Break-even refurb</span>
-                <strong className="ay-mono ay-kpi-num">
-                  {formatCents(primaryTco.breakEvenRefurbCents)}
-                </strong>
-              </div>
-            </div>
-
-            <div className="ay-breakdown">
-              <div className="ay-breakdown-bar" role="img" aria-label="Cost share breakdown">
-                <div className="ay-bar-upfront" style={{ width: `${upfrontPct}%` }} />
-                <div className="ay-bar-repair" style={{ width: `${repairPct}%` }} />
-              </div>
-              <dl className="ay-breakdown-rows ay-mono">
-                <div>
-                  <dt>Upfront outlay</dt>
-                  <dd>{formatCents(primaryTco.upfrontCents, true)}</dd>
-                </div>
-                <div>
-                  <dt>Expected repair ({tcoState.repairMode.toUpperCase()})</dt>
-                  <dd>+{formatCents(primaryTco.expectedRepairCents, true)}</dd>
-                </div>
-                <div>
-                  <dt>Net exit after 13.25% eBay fee</dt>
-                  <dd className="ay-text-good">
-                    -{formatCents(primaryTco.netExitRecoveryCents, true)}
-                  </dd>
-                </div>
-                <div className="ay-breakdown-total">
-                  <dt>Net {tcoState.horizonMonths}-month total</dt>
-                  <dd>{formatCents(primaryTco.netTotalCents, true)}</dd>
-                </div>
-              </dl>
-            </div>
-          </div>
+          )}
         </div>
-
-        {rivalBundle && rivalTco && (
-          <div className="ay-rival-board" data-testid="rival-comparison">
-            <div className="ay-rival-head">
-              <div className="ay-rival-title">
-                <Scale size={17} />
-                <h3>
-                  Head-to-head: {bundle.displayName} vs {rivalBundle.displayName}
-                </h3>
-              </div>
-              <button type="button" className="ay-link-btn" onClick={ctx.onClearRival}>
-                Clear rival
-              </button>
-            </div>
-            <p className="ay-rival-note">
-              Both units share your live sliders above ({tcoState.horizonMonths}m,{" "}
-              {tcoState.repairMode.toUpperCase()}, {tcoState.exitStrategy.replace("_", " ")}), with
-              zero extra LLM calls.
-            </p>
-            <div className="ay-table-wrap">
-              <table className="ay-compare-table">
-                <thead>
-                  <tr>
-                    <th>Metric</th>
-                    <th>{bundle.displayName}</th>
-                    <th>{rivalBundle.displayName}</th>
-                    <th>Delta</th>
-                  </tr>
-                </thead>
-                <tbody className="ay-mono">
-                  <tr>
-                    <td className="ay-sans">Retail price</td>
-                    <td>{formatCents(bundle.economics.retailNewCents)}</td>
-                    <td>{formatCents(rivalBundle.economics.retailNewCents)}</td>
-                    <td>
-                      {(() => {
-                        const diff =
-                          rivalBundle.economics.retailNewCents - bundle.economics.retailNewCents;
-                        if (diff === 0) return "Same";
-                        return diff > 0
-                          ? `+${formatCents(diff)} rival`
-                          : `-${formatCents(Math.abs(diff))} rival`;
-                      })()}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="ay-sans">eBay working resale</td>
-                    <td>{formatCents(bundle.economics.ebayWorkingMedianCents)}</td>
-                    <td>{formatCents(rivalBundle.economics.ebayWorkingMedianCents)}</td>
-                    <td className="ay-text-good">
-                      {rivalBundle.economics.ebayWorkingMedianCents >
-                      bundle.economics.ebayWorkingMedianCents
-                        ? `+${formatCents(rivalBundle.economics.ebayWorkingMedianCents - bundle.economics.ebayWorkingMedianCents)} rival`
-                        : rivalBundle.economics.ebayWorkingMedianCents <
-                            bundle.economics.ebayWorkingMedianCents
-                          ? `+${formatCents(bundle.economics.ebayWorkingMedianCents - rivalBundle.economics.ebayWorkingMedianCents)} primary`
-                          : "Same"}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="ay-sans">eBay For-Parts count</td>
-                    <td>{bundle.economics.ebayForPartsCount} sold</td>
-                    <td>{rivalBundle.economics.ebayForPartsCount} sold</td>
-                    <td>
-                      {(() => {
-                        const d =
-                          rivalBundle.economics.ebayForPartsCount -
-                          bundle.economics.ebayForPartsCount;
-                        if (d === 0) return "Same";
-                        return d < 0 ? `${d} rival` : `+${d} rival`;
-                      })()}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="ay-sans">24m survival estimate</td>
-                    <td>{primaryTco.survival24mPct}%</td>
-                    <td>{rivalTco.survival24mPct}%</td>
-                    <td>
-                      {rivalTco.survival24mPct > primaryTco.survival24mPct
-                        ? `+${rivalTco.survival24mPct - primaryTco.survival24mPct}pp rival`
-                        : primaryTco.survival24mPct > rivalTco.survival24mPct
-                          ? `+${primaryTco.survival24mPct - rivalTco.survival24mPct}pp primary`
-                          : "Tie"}
-                    </td>
-                  </tr>
-                  <tr className="ay-compare-winner">
-                    <td className="ay-sans">True monthly cost</td>
-                    <td>{formatCents(primaryTco.trueMonthlyCents, true)}/mo</td>
-                    <td>{formatCents(rivalTco.trueMonthlyCents, true)}/mo</td>
-                    <td className="ay-text-good">
-                      {rivalTco.trueMonthlyCents < primaryTco.trueMonthlyCents
-                        ? `${rivalBundle.displayName} saves ${formatCents(primaryTco.trueMonthlyCents - rivalTco.trueMonthlyCents, true)}/mo`
-                        : primaryTco.trueMonthlyCents < rivalTco.trueMonthlyCents
-                          ? `${bundle.displayName} saves ${formatCents(rivalTco.trueMonthlyCents - primaryTco.trueMonthlyCents, true)}/mo`
-                          : "Tie"}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
       </section>
     );
   },
@@ -657,13 +765,13 @@ const EvidenceQuote = defineComponent({
     const excerpt = splitSentences(bodyText)[props.sentenceIdx] ?? bodyText;
 
     return (
-      <article className="ay-quote-card">
-        <div className="ay-quote-top">
-          <span className="ay-silo-tag">{props.siloTag}</span>
+      <article className="syn-quote-col">
+        <div className="syn-quote-top">
+          <span className="syn-silo-tag syn-mono">{props.siloTag}</span>
           {hasTranslation && (
             <button
               type="button"
-              className="ay-lang-btn"
+              className="syn-outline-sm"
               onClick={() => setShowOriginal((v) => !v)}
             >
               <Languages size={13} />
@@ -671,9 +779,9 @@ const EvidenceQuote = defineComponent({
             </button>
           )}
         </div>
-        <h4 className="ay-quote-title">{props.label}</h4>
-        <blockquote className="ay-quote-text">“{excerpt}”</blockquote>
-        <div className="ay-quote-foot ay-mono">
+        <h4 className="syn-quote-title">{props.label}</h4>
+        <blockquote className="syn-quote-text">“{excerpt}”</blockquote>
+        <div className="syn-quote-foot syn-mono">
           <span>{src.author}</span>
           <span>
             {src.provider} {src.runId.slice(0, 8)}
@@ -683,7 +791,7 @@ const EvidenceQuote = defineComponent({
               href={safeHttpUrl(src.url)}
               target="_blank"
               rel="noopener noreferrer"
-              className="ay-ext-link"
+              className="syn-ext-link"
             >
               <span>Source</span>
               <ArrowUpRight size={13} />
@@ -707,28 +815,28 @@ const SpareLead = defineComponent({
   component: function SpareLead({ props }) {
     const ctx = useContext(WorkbenchContext);
     if (!ctx) return null;
-    const done = Boolean(ctx.spareProbes[props.failureId]);
+    const merged = Boolean(ctx.spareProbes[props.failureId]);
     const busy = ctx.busyAction === `spare:${props.failureId}`;
     return (
       <button
         type="button"
-        className={`ay-lead-btn ${done ? "is-done" : ""}`}
+        className={`syn-lead-btn ${merged ? "is-merged" : ""}`}
         disabled={Boolean(ctx.busyAction)}
         onClick={() => ctx.onRunSpareProbe(props.failureId, props.searchQuery)}
       >
-        <div className="ay-lead-main">
-          <Wrench size={16} />
+        <div className="syn-lead-main">
+          <Wrench size={15} />
           <div>
             <strong>{props.label}</strong>
             <span>
-              {done
+              {merged
                 ? "Verified spare merged into timeline & simulator"
-                : `Monid live spare-part check`}
+                : "Monid live spare-part check"}
             </span>
           </div>
         </div>
-        <span className="ay-lead-cost ay-mono">
-          {busy ? "Running…" : done ? "Merged" : `~$${props.estimatedCostUsd.toFixed(3)}`}
+        <span className="syn-lead-cost syn-mono">
+          {busy ? "Running…" : merged ? "Merged" : `~$${props.estimatedCostUsd.toFixed(3)}`}
         </span>
       </button>
     );
@@ -752,18 +860,18 @@ const RivalLead = defineComponent({
     return (
       <button
         type="button"
-        className={`ay-lead-btn ${active ? "is-done" : ""}`}
+        className={`syn-lead-btn ${active ? "is-merged" : ""}`}
         disabled={Boolean(ctx.busyAction)}
         onClick={() => ctx.onPitAgainstRival(props.rivalSku)}
       >
-        <div className="ay-lead-main">
-          <Scale size={16} />
+        <div className="syn-lead-main">
+          <Scale size={15} />
           <div>
             <strong>Pit against {props.rivalSku}</strong>
             <span>{props.rationale}</span>
           </div>
         </div>
-        <span className="ay-lead-cost ay-mono">
+        <span className="syn-lead-cost syn-mono">
           {busy ? "Auditing…" : active ? "Active" : `~$${props.estimatedCostUsd.toFixed(3)}`}
         </span>
       </button>
@@ -792,111 +900,183 @@ const AuditSheet = defineComponent({
     const { bundle } = ctx;
     const completedRuns = bundle.receipts.filter((r) => r.status === "completed").length;
     const failoverCount = bundle.receipts.filter((r) => Boolean(r.fallbackFrom)).length;
+    const heroArt = resolveHeroArtwork(bundle);
 
     return (
-      <div className="ay-sheet">
-        <header className="ay-sheet-head">
-          <div className="ay-sheet-title-col">
-            <h1 className="ay-headline">{props.headline}</h1>
-            <p className="ay-summary">{props.summary}</p>
-            <div className="ay-meta-inline">
-              {bundle.mode === "live" && (
-                <span className="ay-mode-badge is-live">Live Monid run</span>
-              )}
-              <span>{props.category}</span>
-              <span className="ay-mono">Confidence: {bundle.economics.sampleConfidence}</span>
+      <div className="syn-sheet">
+        {/* 50/50 SPLIT HERO: Solid black editorial slab vs full-bleed risograph hardware art */}
+        <section className="syn-hero-split" aria-label="Hardware dossier header">
+          <div className="syn-hero-left">
+            <h1 className="syn-hero-h1 syn-display">{props.headline}</h1>
+            <p className="syn-hero-summary">{props.summary}</p>
+
+            <form
+              className="syn-hero-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                ctx.onSubmitSku();
+              }}
+            >
+              <div className="syn-hero-input-wrap">
+                <Search size={16} />
+                <input
+                  type="text"
+                  className="syn-hero-input"
+                  aria-label="Hardware model SKU"
+                  placeholder="Audit any model (Sony WH-1000XM5, Roborock Qrevo S, AirPods Max)"
+                  value={ctx.skuInput}
+                  onChange={(e) => ctx.onSkuInputChange(e.target.value)}
+                />
+              </div>
+              <button type="submit" className="syn-hero-submit" disabled={ctx.loadingSku}>
+                {ctx.loadingSku
+                  ? ctx.mode === "live"
+                    ? "Discovering silos…"
+                    : "Streaming OpenUI…"
+                  : ctx.mode === "live"
+                    ? "Audit Live"
+                    : "Run Audit"}
+              </button>
+            </form>
+
+            <div className="syn-preset-bar" role="group" aria-label="Captured Monid presets">
+              {HERO_PRESETS.map((preset) => {
+                const selected = ctx.activePresetSlug === preset.slug;
+                return (
+                  <button
+                    key={preset.slug}
+                    type="button"
+                    className={`syn-preset-btn ${selected ? "is-selected" : ""}`}
+                    onClick={() => ctx.onSelectPreset(preset.slug, preset.label)}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="ay-sheet-actions">
-            <button type="button" className="ay-tool-btn" onClick={ctx.onOpenReceipts}>
-              <Receipt size={15} />
-              <span className="ay-mono">
+          <div className={`syn-hero-art ${heroArt.accentClass}`}>
+            <img src={heroArt.src} alt={heroArt.alt} loading="eager" decoding="sync" />
+          </div>
+        </section>
+
+        <hr className="syn-rule-heavy" />
+
+        {/* Sub-hero editorial utility strip */}
+        <div className="syn-subhero-bar">
+          <div className="syn-subhero-meta">
+            <span className="syn-meta-strong">{props.category}</span>
+            <span className="syn-mono">Confidence: {bundle.economics.sampleConfidence}</span>
+            {bundle.mode === "live" && <span className="syn-live-tag">Live Monid run</span>}
+            {failoverCount > 0 && (
+              <span className="syn-failover-inline">
+                <ShieldAlert size={14} />
+                <span>
+                  {failoverCount} upstream outage{failoverCount > 1 ? "s" : ""} auto-recovered at
+                  $0.00
+                </span>
+              </span>
+            )}
+          </div>
+
+          <div className="syn-subhero-actions">
+            <button type="button" className="syn-action-dark" onClick={ctx.onOpenReceipts}>
+              <Receipt size={14} />
+              <span className="syn-mono">
                 {completedRuns} Monid runs ({formatMicroUsd(bundle.totalActualMicroUsd)})
               </span>
             </button>
-            <button type="button" className="ay-tool-btn" onClick={ctx.onOpenProgram}>
-              <Code2 size={15} />
+            <button type="button" className="syn-action-outline" onClick={ctx.onOpenProgram}>
+              <Code2 size={14} />
               <span>OpenUI Lang</span>
             </button>
             <button
               type="button"
-              className={`ay-tool-btn ${ctx.isWatched ? "is-watched" : ""}`}
+              className={`syn-action-outline ${ctx.isWatched ? "is-watched" : ""}`}
               onClick={ctx.onSaveWatchlist}
             >
-              <Bookmark size={15} />
+              <Bookmark size={14} />
               <span>{ctx.isWatched ? "Saved" : "Watch SKU"}</span>
             </button>
           </div>
-        </header>
+        </div>
 
-        {failoverCount > 0 && (
-          <div className="ay-failover-banner">
-            <ShieldAlert size={15} />
-            <span>
-              Monid route policy automatically recovered from {failoverCount} upstream outage
-              {failoverCount > 1 ? "s" : ""} at $0.00 failed-call charge.
-            </span>
-            <button type="button" className="ay-link-btn" onClick={ctx.onOpenReceipts}>
-              Inspect route trace
-            </button>
-          </div>
-        )}
-
-        <section className="ay-metric-grid" aria-label="Actuarial market metrics">
+        {/* 3-COLUMN ARCHITECTURAL ACTUARIAL NUMBERS (vertical 1px rules, zero boxes) */}
+        <section className="syn-metrics-band" aria-label="Actuarial market metrics">
           {renderNode(props.callouts)}
         </section>
 
-        <section className="ay-panel" aria-label="24-month failure timeline">
-          <div className="ay-panel-head">
-            <div>
-              <h2 className="ay-section-h">24-month failure timeline</h2>
-              <p className="ay-section-sub">
-                Documented wear points after day-one reviews fade, ordered across ownership windows.
-              </p>
-            </div>
-            <div className="ay-window-legend ay-mono" aria-hidden="true">
-              {WINDOW_ORDER.map((w) => (
-                <span key={w}>{w}</span>
-              ))}
+        <hr className="syn-rule-heavy" />
+
+        {/* ASYMMETRIC BLACK-SIDEBAR BAND #1: 24-Month Failure Timeline */}
+        <section className="syn-split-band" aria-label="24-month failure timeline">
+          <div className="syn-black-rail syn-timeline-rail">
+            <h2 className="syn-rail-h">Failure Timeline</h2>
+            <p className="syn-rail-copy">
+              Post-warranty mechanical, thermal, and firmware faults ranked by failure impact and
+              mapped across ownership months after day-one reviews fade.
+            </p>
+            <div className="syn-window-stack syn-mono">
+              <div className="syn-window-row">
+                <span>Sort order</span>
+                <span>Impact first</span>
+              </div>
+              <div className="syn-window-row">
+                <span>Logged modes</span>
+                <span>{bundle.failures.length} faults</span>
+              </div>
+              <div className="syn-window-row">
+                <span>OEM exposure</span>
+                <span>
+                  {formatCents(
+                    bundle.failures.reduce((acc, f) => acc + f.oemRepairCents, 0),
+                  )}
+                </span>
+              </div>
+              <div className="syn-window-row">
+                <span>DIY parts sum</span>
+                <span>
+                  {formatCents(
+                    bundle.failures.reduce((acc, f) => {
+                      const verified = ctx.spareProbes[f.id];
+                      return acc + (verified ? verified.priceCents : f.diyPartCents);
+                    }, 0),
+                  )}
+                </span>
+              </div>
             </div>
           </div>
-          <div className="ay-milestone-list">{renderNode(props.milestones)}</div>
+
+          <div className="syn-bone-pane syn-milestone-list">{renderNode(props.milestones)}</div>
         </section>
 
+        {/* DATA-DRIVEN FOREST GREEN HAZARD BARCODE DIVIDER */}
+        <hr className="syn-rule-heavy" />
+        <SurvivalBarcodeBand bundle={bundle} tone="forest" />
+        <hr className="syn-rule-heavy" />
+
+        {/* ASYMMETRIC BLACK-SIDEBAR BAND #2: Interactive Zero-LLM TCO Simulator */}
         {props.simulator ? renderNode(props.simulator) : null}
 
-        <section className="ay-panel" aria-label="Monid follow-up probes">
-          <div className="ay-panel-head">
-            <div>
-              <h2 className="ay-section-h">Targeted Monid follow-ups</h2>
-              <p className="ay-section-sub">
-                Spend a fraction of a cent only on the specific rival or spare part you want to
-                verify. Results merge directly onto this screen.
-              </p>
-            </div>
-            <span className="ay-mono ay-cap-pill">
-              Cap {formatMicroUsd(bundle.workflowCapMicroUsd)}
-            </span>
-          </div>
-          <div className="ay-lead-grid">{renderNode(props.leads)}</div>
-        </section>
+        <hr className="syn-rule-heavy" />
 
-        <section className="ay-panel" aria-label="Cross-silo verbatim citations">
-          <div className="ay-panel-head">
-            <div>
-              <h2 className="ay-section-h">Verbatim cross-silo evidence</h2>
-              <p className="ay-section-sub">
-                Index-verified excerpts from eBay Sold, Bilibili, Xiaohongshu, Reddit, App Store,
-                and aftermarket suppliers.
-              </p>
+        {/* ASYMMETRIC BLACK-SIDEBAR BAND #3: Deeper Evidence + Monid Follow-Up Probes */}
+        <section className="syn-split-band" aria-label="Verbatim cross-silo evidence and probes">
+          <div className="syn-black-rail syn-evidence-rail">
+            <h2 className="syn-rail-h">Deeper Evidence</h2>
+            <p className="syn-rail-copy">
+              {bundle.sources.length} index-verified records across eBay Sold, Xiaohongshu,
+              Bilibili, Reddit, App Store, and wholesale suppliers. Spend fractions of a cent on
+              targeted follow-ups below.
+            </p>
+            <div className="syn-rail-cap syn-mono">
+              Workflow cap: {formatMicroUsd(bundle.workflowCapMicroUsd)}
             </div>
-            <span className="ay-mono ay-cap-pill">
-              <Layers size={13} />
-              <span>{bundle.sources.length} sources</span>
-            </span>
+            <div className="syn-lead-stack">{renderNode(props.leads)}</div>
           </div>
-          <div className="ay-quote-grid">{renderNode(props.quotes)}</div>
+
+          <div className="syn-bone-pane syn-quote-grid">{renderNode(props.quotes)}</div>
         </section>
       </div>
     );

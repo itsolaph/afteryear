@@ -7,7 +7,7 @@
     },
     "CategoryCallout": {
       "signature": "CategoryCallout(title: string, metricValue: string, metricContext: string, sourceIdx: number)",
-      "description": "Actuarial metric callout grounded in a Monid source index (e.g. broken-unit eBay floor, resale median, or verified spare part)."
+      "description": "Actuarial metric cell grounded in a Monid source index (e.g. broken-unit eBay floor, resale median, or verified spare part)."
     },
     "FailureMilestone": {
       "signature": "FailureMilestone(id: string, component: string, window: \"0-6m\" | \"6-12m\" | \"12-24m\" | \"24m+\", severity: \"high\" | \"medium\" | \"low\", mechanism: string, evidenceCount: number, oemRepairUsd: number, diyPartUsd: number, diyDifficulty: \"easy\" | \"moderate\" | \"hard\", diyPartNote: string, sourceIdx: number, sentenceIdx: number)",
@@ -153,7 +153,7 @@
           "sourceIdx"
         ],
         "additionalProperties": false,
-        "description": "Actuarial metric callout grounded in a Monid source index (e.g. broken-unit eBay floor, resale median, or verified spare part)."
+        "description": "Actuarial metric cell grounded in a Monid source index (e.g. broken-unit eBay floor, resale median, or verified spare part)."
       },
       "FailureMilestone": {
         "type": "object",
