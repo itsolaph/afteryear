@@ -16,20 +16,32 @@ export class MonidError extends Error {
 export interface MonidDiscoveredEndpoint {
   provider: string;
   endpoint: string;
-  displayName?: string;
-  displayDescription?: string;
+  providerName?: string;
+  description?: string;
   estimatedMicroUsd: number;
   priceType?: string;
+  healthStatus?: string;
+  p50LatencyMs?: number;
   uptimePct?: number;
-  medianLatencySec?: number;
-  route?: string;
+  variants: Array<{
+    route?: string;
+    label: string;
+    estimatedMicroUsd: number;
+    uptimePct?: number;
+    medianLatencySec?: number;
+  }>;
   rawPrice?: unknown;
 }
 
 export interface MonidInspectResult {
   provider: string;
   endpoint: string;
+  method: string;
+  inputMode: "body" | "queryParams" | "other";
   description?: string;
+  summary?: string;
+  healthStatus?: string;
+  p50LatencyMs?: number;
   inputSchema?: Record<string, unknown>;
   estimatedMicroUsd: number;
   variants: Array<{
@@ -52,15 +64,23 @@ export interface MonidRunResult {
   raw: Record<string, unknown>;
 }
 
-function parsePriceMicroUsd(priceObj: unknown): number {
+export function parsePriceMicroUsd(priceObj: unknown): number {
   if (!priceObj || typeof priceObj !== "object") return 0;
   const p = priceObj as Record<string, unknown>;
+  if (typeof p.value === "number") {
+    return p.unit === "MICRO_DOLLAR" ? Math.round(p.value) : usdToMicroUsd(p.value);
+  }
   const amount = p.amount as Record<string, unknown> | undefined;
   if (amount && typeof amount.value === "number") {
-    return usdToMicroUsd(amount.value);
+    return amount.unit === "MICRO_DOLLAR"
+      ? Math.round(amount.value)
+      : usdToMicroUsd(amount.value);
   }
-  if (typeof p.value === "number") {
-    return usdToMicroUsd(p.value);
+  const reported = p.reportedCost as Record<string, unknown> | undefined;
+  if (reported && typeof reported.value === "number") {
+    return reported.unit === "MICRO_DOLLAR"
+      ? Math.round(reported.value)
+      : usdToMicroUsd(reported.value);
   }
   return 0;
 }
@@ -75,6 +95,29 @@ function parseRouteMetaFromLabel(label: string): {
     uptimePct: up ? Number(up[1]) : undefined,
     medianLatencySec: lat ? Number(lat[1]) : undefined,
   };
+}
+
+function parseVariants(priceObj: unknown, fallbackMicroUsd: number) {
+  if (!priceObj || typeof priceObj !== "object") return [];
+  const p = priceObj as Record<string, unknown>;
+  const rawVariants = Array.isArray(p.variants)
+    ? (p.variants as Array<Record<string, unknown>>)
+    : [];
+  return rawVariants
+    .map((v) => {
+      const when = (v.when ?? {}) as Record<string, unknown>;
+      const route = typeof when.route === "string" ? when.route : undefined;
+      const label = String(v.label ?? route ?? "default");
+      const { uptimePct, medianLatencySec } = parseRouteMetaFromLabel(label);
+      return {
+        route,
+        label,
+        estimatedMicroUsd: parsePriceMicroUsd(v.price) || fallbackMicroUsd,
+        uptimePct,
+        medianLatencySec,
+      };
+    })
+    .filter((v) => v.route !== undefined || rawVariants.length === 1);
 }
 
 export function getMonidApiKey(): string {
@@ -127,7 +170,7 @@ async function monidFetch(
 
 /**
  * Step 1 of Monid runtime flow: POST /v1/discover
- * Discovers compatible endpoints dynamically by natural-language intent.
+ * Returns live endpoints with pricing variants and real-time health/latency metrics.
  */
 export async function discoverEndpoints(
   query: string,
@@ -152,17 +195,33 @@ export async function discoverEndpoints(
   >;
   return list.map((item) => {
     const price = item.price ?? item.pricing;
+    const baseMicro = parsePriceMicroUsd(price);
+    const metrics = (item.metrics ?? {}) as Record<string, unknown>;
+    const rt = (metrics.runTimeMs ?? {}) as Record<string, unknown>;
+    const variants = parseVariants(price, baseMicro);
+    const bestUptime = variants.reduce<number | undefined>((acc, v) => {
+      if (v.uptimePct === undefined) return acc;
+      return acc === undefined ? v.uptimePct : Math.max(acc, v.uptimePct);
+    }, undefined);
     return {
       provider: String(item.provider ?? item.providerSlug ?? ""),
       endpoint: String(item.endpoint ?? item.path ?? item.slug ?? ""),
-      displayName: typeof item.displayName === "string" ? item.displayName : undefined,
-      displayDescription:
-        typeof item.displayDescription === "string" ? item.displayDescription : undefined,
-      estimatedMicroUsd: parsePriceMicroUsd(price),
+      providerName: typeof item.providerName === "string" ? item.providerName : undefined,
+      description:
+        typeof item.description === "string"
+          ? item.description
+          : typeof item.displayDescription === "string"
+            ? item.displayDescription
+            : undefined,
+      estimatedMicroUsd: baseMicro,
       priceType:
         price && typeof price === "object"
           ? String((price as Record<string, unknown>).type ?? "")
           : undefined,
+      healthStatus: typeof metrics.status === "string" ? metrics.status : undefined,
+      p50LatencyMs: typeof rt.p50 === "number" ? rt.p50 : undefined,
+      uptimePct: bestUptime,
+      variants,
       rawPrice: price,
     };
   });
@@ -170,7 +229,7 @@ export async function discoverEndpoints(
 
 /**
  * Step 2 of Monid runtime flow: POST /v1/inspect
- * Inspects schema, live price variants, and multi-route uptime/latency before spending.
+ * Inspects schema, live price variants, health status, and multi-route uptime/latency.
  */
 export async function inspectEndpoint(
   provider: string,
@@ -190,44 +249,39 @@ export async function inspectEndpoint(
       status,
     );
   }
-  const priceObj = (json.price ?? json.pricing) as Record<string, unknown> | undefined;
+  const priceObj = json.price ?? json.pricing;
   const baseMicro = parsePriceMicroUsd(priceObj);
-  const rawVariants = Array.isArray(priceObj?.variants)
-    ? (priceObj.variants as Array<Record<string, unknown>>)
-    : [];
-  const variants = rawVariants
-    .map((v) => {
-      const when = (v.when ?? {}) as Record<string, unknown>;
-      const route = typeof when.route === "string" ? when.route : undefined;
-      const label = String(v.label ?? route ?? "default");
-      const { uptimePct, medianLatencySec } = parseRouteMetaFromLabel(label);
-      return {
-        route,
-        label,
-        estimatedMicroUsd: parsePriceMicroUsd(v.price) || baseMicro,
-        uptimePct,
-        medianLatencySec,
-      };
-    })
-    .filter((v) => v.route !== undefined || rawVariants.length === 1);
+  const metrics = (json.metrics ?? {}) as Record<string, unknown>;
+  const rt = (metrics.runTimeMs ?? {}) as Record<string, unknown>;
+  const inputObj = (json.input ?? {}) as Record<string, unknown>;
+  const inputMode: "body" | "queryParams" | "other" = inputObj.body
+    ? "body"
+    : inputObj.queryParams
+      ? "queryParams"
+      : "other";
+  const inputSchema = (inputObj.body ?? inputObj.queryParams ?? json.inputSchema) as
+    | Record<string, unknown>
+    | undefined;
 
   return {
     provider,
     endpoint,
+    method: String(json.method ?? "POST"),
+    inputMode,
     description: typeof json.description === "string" ? json.description : undefined,
-    inputSchema:
-      json.inputSchema && typeof json.inputSchema === "object"
-        ? (json.inputSchema as Record<string, unknown>)
-        : undefined,
+    summary: typeof json.summary === "string" ? json.summary : undefined,
+    healthStatus: typeof metrics.status === "string" ? metrics.status : undefined,
+    p50LatencyMs: typeof rt.p50 === "number" ? rt.p50 : undefined,
+    inputSchema,
     estimatedMicroUsd: baseMicro,
-    variants,
+    variants: parseVariants(priceObj, baseMicro),
     raw: json,
   };
 }
 
 /**
- * Step 3 of Monid runtime flow: POST /v1/run (with aggregate WorkflowBudget reservation
- * and automatic 202 async run polling via GET /v1/runs/:runId).
+ * Step 3 of Monid runtime flow: POST /v1/run with aggregate WorkflowBudget reservation
+ * and automatic 202 async run polling via GET /v1/runs/:runId.
  */
 export async function runEndpointBudgeted(args: {
   label: string;
@@ -261,35 +315,38 @@ export async function runEndpointBudgeted(args: {
       timeoutMs: 35_000,
     });
 
-    const providerStatus = (json.providerResponse as Record<string, unknown> | undefined)
+    const initialProviderStatus = (json.providerResponse as Record<string, unknown> | undefined)
       ?.httpStatus;
 
     if (status === 402 || json.status === "BLOCKED" || json.errorCode === "MAX_COST_EXCEEDED") {
       args.budget.release(reservation.reservationId);
-      throw new MonidError("Monid maxCost or wallet balance blocked this call.", "MAX_COST_EXCEEDED", 402);
+      throw new MonidError(
+        String(json.message ?? "Monid maxCost or wallet balance blocked this call."),
+        "MAX_COST_EXCEEDED",
+        402,
+      );
     }
-    if (status === 429 || providerStatus === 429) {
+    if (status === 429 || initialProviderStatus === 429) {
       args.budget.release(reservation.reservationId);
       throw new MonidError("Upstream provider rate-limited.", "RATE_LIMITED", 429);
     }
-    if (status >= 400 || (typeof providerStatus === "number" && providerStatus >= 400)) {
+    if (status >= 400 || (typeof initialProviderStatus === "number" && initialProviderStatus >= 400)) {
       args.budget.release(reservation.reservationId);
       throw new MonidError(
-        String(json.message ?? `Monid run failed (${status})`),
-        String(json.errorCode ?? `HTTP_${status}`),
-        status,
+        String(json.message ?? `Upstream returned HTTP ${initialProviderStatus ?? status}`),
+        String(json.errorCode ?? `HTTP_${initialProviderStatus ?? status}`),
+        typeof initialProviderStatus === "number" ? initialProviderStatus : status,
       );
     }
 
     let finalJson = json;
     const runId = String(json.runId ?? json.id ?? "");
 
-    // Poll async runs (HTTP 202 or QUEUED / RUNNING) up to 25 seconds.
     if (
       (status === 202 || json.status === "QUEUED" || json.status === "RUNNING") &&
       runId
     ) {
-      const deadline = Date.now() + 25_000;
+      const deadline = Date.now() + 35_000;
       while (Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 1400));
         const poll = await monidFetch(`/v1/runs/${encodeURIComponent(runId)}`, {
@@ -305,34 +362,39 @@ export async function runEndpointBudgeted(args: {
       }
     }
 
+    const finalProviderStatus = (
+      finalJson.providerResponse as Record<string, unknown> | undefined
+    )?.httpStatus;
     const finalStatus = String(finalJson.status ?? "COMPLETED");
-    if (finalStatus !== "COMPLETED") {
+    const output = finalJson.output ?? finalJson.result ?? finalJson.data;
+
+    if (
+      finalStatus !== "COMPLETED" ||
+      (typeof finalProviderStatus === "number" && finalProviderStatus >= 400) ||
+      output == null
+    ) {
       args.budget.release(reservation.reservationId);
       throw new MonidError(
-        `Monid run ended with status ${finalStatus}.`,
-        `RUN_${finalStatus}`,
-        502,
+        `Monid run failed (${finalStatus} / HTTP ${finalProviderStatus ?? status}).`,
+        `RUN_${finalStatus}_${finalProviderStatus ?? status}`,
+        typeof finalProviderStatus === "number" ? finalProviderStatus : 502,
       );
     }
 
-    const rawCost =
-      typeof finalJson.cost === "number"
-        ? usdToMicroUsd(finalJson.cost)
-        : typeof finalJson.costUsd === "number"
-          ? usdToMicroUsd(finalJson.costUsd)
-          : typeof (finalJson.billing as Record<string, unknown> | undefined)?.cost === "number"
-            ? usdToMicroUsd(Number((finalJson.billing as Record<string, unknown>).cost))
-            : args.maxCostMicroUsd;
+    const actualMicroUsd =
+      parsePriceMicroUsd(finalJson.cost) ||
+      parsePriceMicroUsd(finalJson.billing) ||
+      (typeof finalJson.cost === "number" ? usdToMicroUsd(finalJson.cost) : 0);
 
-    args.budget.settle(reservation.reservationId, rawCost);
+    args.budget.settle(reservation.reservationId, actualMicroUsd);
 
     return {
       runId: String(finalJson.runId ?? finalJson.id ?? runId ?? "monid_run"),
       status: finalStatus,
-      output: finalJson.output ?? finalJson.result ?? finalJson.data,
-      actualMicroUsd: rawCost,
+      output,
+      actualMicroUsd,
       latencyMs: Date.now() - t0,
-      httpStatus: typeof providerStatus === "number" ? providerStatus : status,
+      httpStatus: typeof finalProviderStatus === "number" ? finalProviderStatus : status,
       raw: finalJson,
     };
   } catch (err) {
@@ -352,12 +414,15 @@ export async function getWalletBalance(signal?: AbortSignal): Promise<{
       timeoutMs: 8_000,
     });
     if (status >= 400) return null;
-    const bal = typeof json.balance === "number" ? json.balance : Number(json.balance ?? 0);
-    const held = typeof json.held === "number" ? json.held : Number(json.held ?? 0);
-    return {
-      balanceMicroUsd: usdToMicroUsd(bal),
-      heldMicroUsd: usdToMicroUsd(held),
-    };
+    const balanceMicroUsd =
+      typeof json.balance === "number"
+        ? usdToMicroUsd(json.balance)
+        : parsePriceMicroUsd(json.balance);
+    const heldMicroUsd =
+      typeof json.held === "number"
+        ? usdToMicroUsd(json.held)
+        : parsePriceMicroUsd(json.held);
+    return { balanceMicroUsd, heldMicroUsd };
   } catch {
     return null;
   }
@@ -365,12 +430,15 @@ export async function getWalletBalance(signal?: AbortSignal): Promise<{
 
 /**
  * Pure route selector for multi-variant inspected endpoints:
- * filters out 0% uptime / over-budget routes, prefers high uptime + fast median latency + low cost.
+ * filters out outage/low-uptime (<70%) and over-budget routes, prefers high uptime + low cost + low latency.
  */
 export function selectBestRoute(
   variants: MonidInspectResult["variants"],
   availableMicroUsd: number,
-): { selected?: MonidInspectResult["variants"][number]; rejected: Array<{ label: string; reason: string }> } {
+): {
+  selected?: MonidInspectResult["variants"][number];
+  rejected: Array<{ label: string; reason: string }>;
+} {
   const rejected: Array<{ label: string; reason: string }> = [];
   const eligible = variants.filter((v) => {
     if (v.uptimePct !== undefined && v.uptimePct < 70) {
