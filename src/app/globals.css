@@ -138,10 +138,6 @@ dialog:focus-visible {
   gap: 12px;
 }
 
-.ay-wallet-mobile {
-  display: none;
-}
-
 .ay-brand {
   display: flex;
   align-items: center;
@@ -230,6 +226,10 @@ dialog:focus-visible {
 
 .ay-wallet-pill:active {
   background-color: var(--bg-disabled);
+}
+
+.ay-wallet-pill.ay-wallet-mobile {
+  display: none;
 }
 
 .ay-cap-select {
@@ -1553,11 +1553,11 @@ dialog:focus-visible {
     gap: 8px;
   }
 
-  .ay-wallet-desktop {
+  .ay-wallet-pill.ay-wallet-desktop {
     display: none;
   }
 
-  .ay-wallet-mobile {
+  .ay-wallet-pill.ay-wallet-mobile {
     display: inline-flex;
   }
 
